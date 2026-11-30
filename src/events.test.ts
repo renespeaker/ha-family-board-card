@@ -2,6 +2,9 @@ import { describe, it, expect } from "vitest";
 import { formatWeekRange } from "./localize";
 import type { RawEvent } from "./events";
 import {
+  afterPrefix,
+  claimFor,
+  prefixList,
   addDays,
   buildRrule,
   daysBetween,
@@ -667,5 +670,30 @@ describe("birthdayAge", () => {
 
   it("counts the age in the year of the event, not today", () => {
     expect(birthdayAge("Geburtstag Oma (1946)", new Date(2027, 0, 3))?.age).toBe(81);
+  });
+});
+
+describe("afterPrefix / claimFor", () => {
+  it("matches case-insensitively at a word boundary and drops the separator", () => {
+    expect(afterPrefix("Ben - conference", "ben")).toBe("conference");
+    expect(afterPrefix("  BEN: dentist", "Ben")).toBe("dentist");
+    expect(afterPrefix("Ben|gym", "Ben ")).toBe("gym");
+    expect(afterPrefix("Ben", "Ben")).toBe("");
+    expect(afterPrefix("Benno visit", "Ben")).toBeNull();
+    expect(afterPrefix("Visit Ben", "Ben")).toBeNull();
+    expect(afterPrefix("Ben - x", "  ")).toBeNull();
+  });
+
+  it("reads prefixes from a list or a comma-separated string", () => {
+    expect(prefixList(["Mia", " Mía "])).toEqual(["Mia", "Mía"]);
+    expect(prefixList("Mia, Mía,")).toEqual(["Mia", "Mía"]);
+    expect(prefixList(undefined)).toEqual([]);
+  });
+
+  it("gives a title to the first person whose prefix matches", () => {
+    const persons = [{}, { claim_prefix: "Mia" }, { claim_prefix: ["Ben", "Mia"] }];
+    expect(claimFor("Mia: swim", persons)).toEqual({ idx: 1, rest: "swim" });
+    expect(claimFor("ben - gym", persons)).toEqual({ idx: 2, rest: "gym" });
+    expect(claimFor("Dinner", persons)).toBeNull();
   });
 });

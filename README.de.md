@@ -149,9 +149,10 @@ persons:
 
 | Option          | Typ     | Default | Beschreibung |
 |-----------------|---------|---------|--------------|
-| `persons`       | Liste   | –       | 1–10 Personen mit `name`, `person`, `calendar` (String **oder Liste**), optional `color`, `badges` (Entitäten als Chips), `hidden` (startet eingeklappt), `driver` (fährt: Fahrten werden ihr zugeordnet) `title_prefix` (nur Termine, deren Titel damit beginnt – für einen gemeinsamen Kalender, siehe unten), `notify` (das Handy: `mobile_app_…` oder `auto`) und `eta` (Fahrzeit-Sensor) |
+| `persons`       | Liste   | –       | 1–10 Personen mit `name`, `person`, `calendar` (String **oder Liste**), optional `color`, `badges` (Entitäten als Chips), `hidden` (startet eingeklappt), `driver` (fährt: Fahrten werden ihr zugeordnet) `title_prefix` (nur Termine, deren Titel damit beginnt – für einen gemeinsamen Kalender, siehe unten), `claim_prefix` (holt Termine mit diesem Titelanfang aus geteilten Kalendern, siehe unten), `notify` (das Handy: `mobile_app_…` oder `auto`) und `eta` (Fahrzeit-Sensor) |
 | `persons[].tasks` | String/Liste | – | `todo.*`-Liste(n) dieser Person; heute fällige und überfällige Aufgaben erscheinen als Chips (Tagesansicht + Agenda). Ohne Angabe fragt die Karte keine Liste ab |
 | `hide_empty_persons` | boolean | `false` | Wochenansicht: Personen ohne Termine in der Woche ausblenden |
+| `week_dates` | boolean | `false` | Wochenansicht: Datum unter dem Wochentag zeigen (z. B. Mo / 26.11.) |
 | `show_alerts`   | boolean | `false` | Tages-Check über Tag/Zeitstrahl: Doppelbuchungen, Betreuungslücken und „niemand zuhause" als Chips |
 | `late_warning`  | number  | `0`     | „Noch zuhause"-Warnung: Minuten vor einem Termin mit Ort, solange `person.*` noch `home` ist (0 = aus) |
 | `pinboard` | Entität | – | `todo.*`-Liste als Notizzettel (offene Einträge); an der Wand ergänzen und abhaken |
@@ -181,7 +182,7 @@ persons:
 | `replace_patterns` | Liste | –      | Titel aufräumen: `"Suchtext => Ersatz"` (ohne `=>` wird der Text entfernt) |
 | `hide_past`     | boolean | `false` | Agenda: Tage vor heute überspringen, die Liste beginnt bei heute (in zurückgeblätterten Wochen weiterhin vollständig) |
 | `filter_duplicates` | boolean | `false` | Identische Termine (Titel+Zeit) pro Person und in der Agenda nur einmal zeigen |
-| `calendars`     | Map     | –       | Pro Kalender `color`, `label`, `icon` (mdi), `title_field` und `private: true` (alle Termine nur als „Privat“) – alles im Editor pflegbar |
+| `calendars`     | Map     | –       | Pro Kalender `color`, `label`, `icon` (mdi), `title_field`, `private: true` (alle Termine nur als „Privat“), `route_by_prefix: true` (gibt Termine an die Person, deren `claim_prefix` passt) und `strip_prefix: true` – alles im Editor pflegbar |
 | `compact`       | boolean | `false` | Kompakte Darstellung: kleinere Schriften und engere Abstände |
 | `style` | Text | `classic` | Fertiges Design: `classic` (dein HA-Theme), `planner`, `blueprint`, `aurora`, `concrete`, `night`, `contrast` |
 | `palette` | Text | `default` | Personenfarben: `default`, `pastel`, `vivid`, `earth`, `colorblind` (der Stil `contrast` nimmt `colorblind`, wenn nichts gesetzt ist) |
@@ -249,6 +250,41 @@ Der Filter greift vor den Titel-Ersetzungen und in jeder Ansicht, auch bei
 Live-Updates. Die Termine im Kalender bleiben unverändert. Ohne Präfix zeigt
 die Spalte wie bisher alle Termine. Neue Termine brauchen das Präfix, um in der
 Spalte der Person zu erscheinen. Familien-Kalender sind nicht betroffen.
+
+## Eigene Kalender plus ein gemeinsamer
+
+Hat jede Person eigene Kalender und die Familie zusätzlich einen gemeinsamen,
+können personenbezogene Termine darin (`Ben - Konferenz`, `Mia: Zahnarzt`) in
+die Spalte dieser Person wandern. Dazu den gemeinsamen Kalender mit
+`route_by_prefix: true` markieren und jeder Person ein `claim_prefix` geben
+(ein Name, eine Liste oder kommagetrennt, z. B. für Schreibweisen mit und ohne
+Akzent). Das Präfix funktioniert wie `title_prefix` (Groß-/Kleinschreibung egal,
+Wortgrenze), filtert aber nie die eigenen Kalender der Person.
+
+```yaml
+type: custom:family-board-card
+persons:
+  - name: Ben
+    calendar: [calendar.ben, calendar.ben_reisen]
+    claim_prefix: Ben
+  - name: Mia
+    calendar: calendar.mia
+    claim_prefix: [Mia, Mía]
+  - name: Familie
+    calendar: calendar.familie
+calendars:
+  calendar.familie:
+    route_by_prefix: true
+    strip_prefix: true # optional: „Konferenz“ statt „Ben - Konferenz“
+```
+
+- Ein geholter Termin erscheint nur in der Spalte der Person – nicht in der
+  Spalte oder im `family_calendars`-Band, das den gemeinsamen Kalender zeigt.
+  Termine ohne Präfix bleiben, wo sie sind.
+- Passen zwei Personen, gewinnt die erste in `persons`.
+- Der Termin gehört weiter zum gemeinsamen Kalender: Farbe, Icon, Label,
+  Bearbeiten und Löschen beziehen sich darauf.
+- Beide Schalter stehen im Editor bei den Kalendern.
 
 ## Handy und Wandtablet
 
