@@ -149,9 +149,10 @@ persons:
 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
-| `persons` | list | – | 1–10 people with `name`, `person`, `calendar` (string **or list**), optionally `color`, `badges` (entities as chips), `hidden` (starts collapsed), `driver` (drives: rides get assigned to them) `title_prefix` (only events whose title starts with it – for one shared calendar, see below), `notify` (the phone: `mobile_app_…` or `auto`) and `eta` (travel-time sensor) |
+| `persons` | list | – | 1–10 people with `name`, `person`, `calendar` (string **or list**), optionally `color`, `badges` (entities as chips), `hidden` (starts collapsed), `driver` (drives: rides get assigned to them) `title_prefix` (only events whose title starts with it – for one shared calendar, see below), `claim_prefix` (takes events with this title prefix from shared calendars, see below), `notify` (the phone: `mobile_app_…` or `auto`) and `eta` (travel-time sensor) |
 | `persons[].tasks` | string/list | – | `todo.*` list(s) of this person; tasks due today and overdue ones appear as chips (day view + agenda). Without it the card queries no list at all |
 | `hide_empty_persons` | boolean | `false` | Week view: hide people without events in that week |
+| `week_dates` | boolean | `false` | Week view: show the date under the weekday (e.g. Mo / 26.11.) |
 | `show_alerts` | boolean | `false` | Day check above the day/timeline views: double bookings, care gaps and “nobody home” as chips |
 | `late_warning` | number | `0` | “Still at home” warning: minutes before an event with a place, while the person’s `person.*` is still `home` (0 = off) |
 | `pinboard` | entity | – | `todo.*` list shown as sticky notes (open items); add and tick off on the wall |
@@ -181,7 +182,7 @@ persons:
 | `replace_patterns` | list | – | Clean up titles: `"search => replacement"` (without `=>` the text is removed) |
 | `hide_past` | boolean | `false` | Agenda: skip the days before today so the list starts at today (a week you paged back to still shows everything) |
 | `filter_duplicates` | boolean | `false` | Show identical events (title + time) only once per person and in the agenda |
-| `calendars` | map | – | Per calendar `color`, `label`, `icon` (mdi), `title_field` and `private: true` (every event shows only “Private”) – all editable in the editor |
+| `calendars` | map | – | Per calendar `color`, `label`, `icon` (mdi), `title_field`, `private: true` (every event shows only “Private”), `route_by_prefix: true` (hands events to the person whose `claim_prefix` matches) and `strip_prefix: true` – all editable in the editor |
 | `compact` | boolean | `false` | Compact layout: smaller fonts and tighter spacing |
 | `style` | string | `classic` | Ready-made design: `classic` (your HA theme), `planner`, `blueprint`, `aurora`, `concrete`, `night`, `contrast` |
 | `palette` | string | `default` | Person colours: `default`, `pastel`, `vivid`, `earth`, `colorblind` (the `contrast` style uses `colorblind` unless set) |
@@ -247,6 +248,41 @@ Filtering applies before display-title replacements and to every view, including
 live updates. It does not modify source events. Leave the prefix unset to show
 all events as before. New events must include the prefix to appear in that
 person's column. Family calendars remain unaffected.
+
+## Own calendars plus a shared one
+
+If everyone has their own calendars and the family also shares one calendar,
+person-related events in the shared calendar (`Ben - conference`, `Mia: dentist`)
+can move into that person's column. Mark the shared calendar with
+`route_by_prefix: true` and give each person a `claim_prefix` (one name, a list
+or comma-separated, e.g. for spellings with and without accents). The prefix
+works like `title_prefix` (case-insensitive, word boundary), but it never filters
+the person's own calendars.
+
+```yaml
+type: custom:family-board-card
+persons:
+  - name: Ben
+    calendar: [calendar.ben, calendar.ben_trips]
+    claim_prefix: Ben
+  - name: Mia
+    calendar: calendar.mia
+    claim_prefix: [Mia, Mía]
+  - name: Family
+    calendar: calendar.family
+calendars:
+  calendar.family:
+    route_by_prefix: true
+    strip_prefix: true # optional: "conference" instead of "Ben - conference"
+```
+
+- A claimed event shows only in that person's column – not in the column or the
+  `family_calendars` band that lists the shared calendar. Events without a
+  prefix stay where they are.
+- If two people match, the first one in `persons` wins.
+- The event still belongs to the shared calendar: colour, icon, label, editing
+  and deleting refer to it.
+- Both switches are in the editor under the calendars.
 
 ## Phone and wall tablet
 

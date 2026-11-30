@@ -8,6 +8,7 @@ import { et } from "./editor-i18n";
 
 interface PersonConfig {
   title_prefix?: string;
+  claim_prefix?: string | string[];
   name?: string;
   person?: string;
   calendar?: string | string[];
@@ -29,6 +30,7 @@ const PERSON_SCHEMA = [
   { name: "person", selector: { entity: { filter: { domain: "person" } } } },
   { name: "calendar", selector: { entity: { filter: { domain: "calendar" }, multiple: true } } },
   { name: "title_prefix", selector: { text: {} } },
+  { name: "claim_prefix", selector: { text: {} } },
   { name: "badges", selector: { entity: { multiple: true } } },
   { name: "color", selector: { text: {} } },
   { name: "hidden", selector: { boolean: {} } },
@@ -298,7 +300,12 @@ export class FamilyBoardCardEditor extends LitElement implements LovelaceCardEdi
         { name: "birthday_age", selector: { boolean: {} } },
         { name: "private_patterns", selector: { text: { multiple: true } } },
         { name: "ride_patterns", selector: { text: { multiple: true } } },
-        ...(hasWeek ? [{ name: "hide_empty_persons", selector: { boolean: {} } }] : []),
+        ...(hasWeek
+          ? [
+              { name: "hide_empty_persons", selector: { boolean: {} } },
+              { name: "week_dates", selector: { boolean: {} } },
+            ]
+          : []),
       ]),
       group(this._t("g_looks"), "mdi:palette", [
         { name: "show_focus", selector: { boolean: {} } },
@@ -528,13 +535,16 @@ export class FamilyBoardCardEditor extends LitElement implements LovelaceCardEdi
       icon?: string | null;
       title_field?: string | null;
       private?: boolean;
+      route_by_prefix?: boolean;
+      strip_prefix?: boolean;
     },
   ): void {
     const map = { ...(this._config.calendars ?? {}) };
     const entry = { ...(map[entity] ?? {}) } as Record<string, string | boolean>;
-    if (patch.private !== undefined) {
-      if (patch.private) entry.private = true;
-      else delete entry.private;
+    for (const flag of ["private", "route_by_prefix", "strip_prefix"] as const) {
+      if (patch[flag] === undefined) continue;
+      if (patch[flag]) entry[flag] = true;
+      else delete entry[flag];
     }
     for (const key of ["color", "label", "icon", "title_field"] as const) {
       const val = patch[key];
@@ -835,6 +845,32 @@ export class FamilyBoardCardEditor extends LitElement implements LovelaceCardEdi
                         />
                         ${this._t("cal_private")}
                       </label>
+                      <label class="cal-private cal-route">
+                        <input
+                          type="checkbox"
+                          .checked=${meta.route_by_prefix === true}
+                          @change=${(e: Event) =>
+                            this._setCalMeta(c, {
+                              route_by_prefix: (e.target as HTMLInputElement).checked,
+                            })}
+                        />
+                        ${this._t("cal_route")}
+                      </label>
+                      ${
+                        meta.route_by_prefix
+                          ? html`<label class="cal-private cal-route">
+                              <input
+                                type="checkbox"
+                                .checked=${meta.strip_prefix === true}
+                                @change=${(e: Event) =>
+                                  this._setCalMeta(c, {
+                                    strip_prefix: (e.target as HTMLInputElement).checked,
+                                  })}
+                              />
+                              ${this._t("cal_strip")}
+                            </label>`
+                          : nothing
+                      }
                     </div>
                   `;
                 })}

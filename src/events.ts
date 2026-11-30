@@ -569,3 +569,42 @@ export function detectDayAlerts(
     .filter((a) => a.endMin > a.startMin && (now === undefined || a.endMin > now))
     .sort((a, b) => a.startMin - b.startMin || a.endMin - b.endMin);
 }
+
+/**
+ * The rest of `title` after `prefix`, or null when the title does not start
+ * with it. Case-insensitive; the prefix must end at a word boundary ("Ben"
+ * matches "Ben - gym" and "Ben: gym", not "Benno"). Separators right after
+ * the prefix (" - ", ": ", " | ") are dropped from the rest.
+ */
+export function afterPrefix(title: string, prefix: string): string | null {
+  const p = prefix.trim().toLocaleLowerCase();
+  if (!p) return null;
+  const t = title.trimStart();
+  if (!t.toLocaleLowerCase().startsWith(p)) return null;
+  const rest = t.slice(p.length);
+  if (/^[\p{L}\p{N}_]/u.test(rest)) return null;
+  return rest.replace(/^[\s\-–—:|/,.]+/u, "");
+}
+
+/** `claim_prefix` as a list: a string may hold several, comma-separated. */
+export function prefixList(value: string | string[] | undefined): string[] {
+  const list = Array.isArray(value) ? value : typeof value === "string" ? value.split(",") : [];
+  return list.map((v) => String(v).trim()).filter(Boolean);
+}
+
+/**
+ * Which person claims a title by prefix: the first one (in `persons` order)
+ * with a matching `claim_prefix`, and the title without the prefix.
+ */
+export function claimFor(
+  title: string,
+  persons: Array<{ claim_prefix?: string | string[] }>,
+): { idx: number; rest: string } | null {
+  for (let idx = 0; idx < persons.length; idx++) {
+    for (const prefix of prefixList(persons[idx].claim_prefix)) {
+      const rest = afterPrefix(title, prefix);
+      if (rest !== null) return { idx, rest };
+    }
+  }
+  return null;
+}

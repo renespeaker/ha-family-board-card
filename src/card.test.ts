@@ -413,6 +413,110 @@ describe("event clean-up", () => {
   });
 });
 
+describe("routing a shared calendar by claim_prefix", () => {
+  const at = (summary: string, h: number) => ({
+    uid: summary,
+    summary,
+    start: { dateTime: `2026-09-11T${String(h).padStart(2, "0")}:00:00` },
+    end: { dateTime: `2026-09-11T${String(h + 1).padStart(2, "0")}:00:00` },
+  });
+  const calendars = {
+    "calendar.ben": [at("Gym", 7)],
+    "calendar.mia": [at("Piano", 8)],
+    "calendar.family": [
+      at("Ben - conference", 9),
+      at("mia: Dentist", 10),
+      at("Benno visit", 11),
+      at("Dinner", 12),
+      at("Mía: Swim", 13),
+    ],
+  };
+  const persons = [
+    { name: "Ben", calendar: "calendar.ben", claim_prefix: "Ben" },
+    { name: "Mia", calendar: "calendar.mia", claim_prefix: ["Mia", "Mía"] },
+    { name: "Family", calendar: "calendar.family" },
+  ];
+  type Raw = { personIdx: number; summary: string; calendar: string };
+  const cols = (el: HTMLElement) => {
+    const raw = (el as unknown as { _raw: Raw[] })._raw;
+    return [0, 1, 2].map((i) =>
+      raw
+        .filter((r) => r.personIdx === i)
+        .map((r) => r.summary)
+        .sort(),
+    );
+  };
+  const base: Partial<FamilyBoardConfig> = { persons, view: "agenda", views: ["agenda"] };
+
+  it("leaves everything where it is without route_by_prefix", async () => {
+    const { el } = await mount(base, { calendars });
+    expect(cols(el)[0]).toEqual(["Gym"]);
+    expect(cols(el)[2]).toHaveLength(5);
+  });
+
+  it("moves prefixed events to the person and keeps their own calendars whole", async () => {
+    const { el } = await mount(
+      { ...base, calendars: { "calendar.family": { route_by_prefix: true } } },
+      { calendars },
+    );
+    const [ben, mia, family] = cols(el);
+    expect(ben).toEqual(["Ben - conference", "Gym"]);
+    expect(mia).toEqual(["Mía: Swim", "Piano", "mia: Dentist"]);
+    // word boundary: "Benno" is not Ben; unprefixed events stay
+    expect(family).toEqual(["Benno visit", "Dinner"]);
+    const raw = (el as unknown as { _raw: Raw[] })._raw;
+    // still the shared calendar's event: edit/delete and colour refer to it
+    expect(raw.find((r) => r.summary === "Ben - conference")?.calendar).toBe("calendar.family");
+  });
+
+  it("drops the prefix with strip_prefix and gives a double match to the first person", async () => {
+    const twice = [
+      { ...persons[0], claim_prefix: ["Ben", "Family"] },
+      persons[1],
+      { ...persons[2], claim_prefix: "Ben" },
+    ];
+    const { el } = await mount(
+      {
+        ...base,
+        persons: twice,
+        calendars: { "calendar.family": { route_by_prefix: true, strip_prefix: true } },
+      },
+      { calendars },
+    );
+    const [ben, mia, family] = cols(el);
+    expect(ben).toEqual(["Gym", "conference"]);
+    expect(mia).toEqual(["Dentist", "Piano", "Swim"]);
+    expect(family).toEqual(["Benno visit", "Dinner"]);
+  });
+
+  it("does not run title_prefix over claimed events", async () => {
+    const { el } = await mount(
+      {
+        ...base,
+        persons: [{ ...persons[0], title_prefix: "Ben" }, persons[1], persons[2]],
+        calendars: { "calendar.family": { route_by_prefix: true, strip_prefix: true } },
+      },
+      { calendars: { ...calendars, "calendar.ben": [at("Ben gym", 7), at("Other", 8)] } },
+    );
+    expect(cols(el)[0]).toEqual(["Ben gym", "conference"]);
+  });
+
+  it("takes claimed events out of the family band too", async () => {
+    const { el } = await mount(
+      {
+        ...base,
+        persons: persons.slice(0, 2),
+        family_calendars: ["calendar.family"],
+        calendars: { "calendar.family": { route_by_prefix: true } },
+      },
+      { calendars },
+    );
+    const band = (el as unknown as { _family: Raw[] })._family.map((r) => r.summary).sort();
+    expect(band).toEqual(["Benno visit", "Dinner"]);
+    expect(cols(el)[0]).toEqual(["Ben - conference", "Gym"]);
+  });
+});
+
 describe("day offset", () => {
   // 2026-09-11 is a Friday; the tests mount at 10:20 that day.
   const evAt = (day: string, summary: string) => ({
@@ -1228,6 +1332,21 @@ describe("rolling week (first_day: today)", () => {
     const q = new URLSearchParams(apiPaths[0].split("?")[1]);
     expect(new Date(q.get("start") as string).getDate()).toBe(11);
     expect(new Date(q.get("end") as string).getDate()).toBe(18);
+  });
+
+  it("shows the date under the weekday only with week_dates", async () => {
+    const off = await mount({ persons, view: "week", views: ["week"] }, { calendars });
+    expect(off.all(".wday .wdname")).toHaveLength(0);
+    const on = await mount(
+      { persons, view: "week", views: ["week"], first_day: "today", week_dates: true },
+      { calendars },
+    );
+    const days = on.all(".wday .wdname");
+    expect(days).toHaveLength(7);
+    expect(days[0].querySelector("b")?.textContent).toBe("Fr");
+    expect(days[0].querySelector("small")?.textContent).toBe("11.9.");
+    // the rolling week crosses into next week: Thursday is the 17th
+    expect(days[6].querySelector("small")?.textContent).toBe("17.9.");
   });
 
   it("puts today first in the day tabs", async () => {

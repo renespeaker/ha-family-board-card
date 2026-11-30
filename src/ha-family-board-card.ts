@@ -29,6 +29,8 @@ import {
   buildRrule,
   RepeatFreq,
   liveToApiEvent,
+  afterPrefix,
+  claimFor,
 } from "./events";
 import {
   localize,
@@ -66,6 +68,7 @@ interface PersonConfig {
   person?: string; // person.* entity -> avatar (entity_picture) + live status
   calendar?: string | string[];
   title_prefix?: string; // literal, case-insensitive prefix followed by a word boundary
+  claim_prefix?: string | string[]; // take events with this title prefix from route_by_prefix calendars
   tasks?: string | string[]; // todo.* list(s) whose due items show on the board // calendar.* entity/entities -> events
   color?: string; // optional override; default falls back to a palette
   badges?: string[]; // extra entities shown as chips under the person header
@@ -94,7 +97,15 @@ export interface FamilyBoardConfig extends LovelaceCardConfig {
   hide_past?: boolean; // agenda: skip days before today in the current week. default false
   calendars?: Record<
     string,
-    { color?: string; label?: string; icon?: string; title_field?: string; private?: boolean }
+    {
+      color?: string;
+      label?: string;
+      icon?: string;
+      title_field?: string;
+      private?: boolean;
+      route_by_prefix?: boolean; // events titled "<claim_prefix> …" go to that person's column
+      strip_prefix?: boolean; // …and lose the prefix there
+    }
   >; // per-calendar color/label/icon and which field supplies the title
   tentative_patterns?: string[]; // mark events tentative when title matches
   birthday_age?: boolean; // "Geburtstag Oma (1946)" shows as "Geburtstag Oma (wird 80)"
@@ -136,6 +147,7 @@ export interface FamilyBoardConfig extends LovelaceCardConfig {
   radius?: number; // corner radius of event blocks in px (-> --fb-radius)
   past_opacity?: number; // opacity of past events in percent (-> --fb-past-opacity)
   hide_empty_persons?: boolean; // week view: skip persons without events that week
+  week_dates?: boolean; // week view: date under the weekday ("Mo / 26.11."). default false
   auto_return?: number; // kiosk: minutes of inactivity before returning to the default view. 0=off
   day_offset?: number; // start the day/timeline view N days from today (1 = tomorrow, -1 = yesterday)
   slim_header?: boolean; // weekday tabs on the nav line, avatar beside the name
@@ -1440,8 +1452,19 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
 
   /** Every calendar the board reads (people and family), once each. */
   private _allCals(): string[] {
-    const cals = [...this._config.persons.flatMap((p) => this._calsOf(p)), ...this._familyCals()];
+    const cals = [
+      ...this._config.persons.flatMap((p) => this._calsOf(p)),
+      ...this._familyCals(),
+      ...this._routedCals(),
+    ];
     return [...new Set(cals)].filter((cal) => this.hass.states[cal]);
+  }
+
+  /** Calendars whose events are handed out to people by `claim_prefix`. */
+  private _routedCals(): string[] {
+    return Object.entries(this._config.calendars ?? {})
+      .filter(([, meta]) => meta?.route_by_prefix === true)
+      .map(([cal]) => cal);
   }
 
   private async _fetchEvents(): Promise<void> {
@@ -1481,19 +1504,35 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
   /** People's and family events from _calData, filtered and cleaned. */
   private _rebuild(): void {
     const raws: RawEvent[] = [];
-    this._config.persons.forEach((p, idx) => {
+    const persons = this._config.persons;
+    const routed = this._routedCals();
+    persons.forEach((p, idx) => {
       const color = personColor(p, idx, this._palette);
-      for (const cal of this._calsOf(p)) {
-        const tf = this._calMeta(cal).title_field;
+      const own = this._calsOf(p);
+      // a shared calendar marked route_by_prefix also feeds the people who claim its events
+      for (const cal of [...own, ...routed.filter((c) => !own.includes(c))]) {
+        const meta = this._calMeta(cal);
+        const tf = meta.title_field;
+        const isRouted = routed.includes(cal);
         for (const ev of this._calData.get(cal) ?? []) {
           const raw = parseRawEvent(ev, idx, cal, color);
           if (!raw) continue;
-          if (p.title_prefix?.trim()) {
-            const title = raw.summary.trimStart().toLocaleLowerCase();
-            const prefix = p.title_prefix.trim().toLocaleLowerCase();
-            if (!title.startsWith(prefix) || /^[\p{L}\p{N}_]/u.test(title.slice(prefix.length)))
-              continue;
+          let claimed = false;
+          if (isRouted) {
+            const claim = claimFor(raw.summary, persons);
+            if (claim ? claim.idx !== idx : !own.includes(cal)) continue;
+            if (claim) {
+              claimed = true;
+              if (meta.strip_prefix && claim.rest) raw.summary = claim.rest;
+            }
           }
+          // title_prefix filters the person's own calendars; claimed events already matched
+          if (
+            !claimed &&
+            p.title_prefix?.trim() &&
+            afterPrefix(raw.summary, p.title_prefix) === null
+          )
+            continue;
           // optional per-calendar override: take the title from another
           // field (school feeds often hide the subject in `description`)
           if (tf) {
@@ -1510,8 +1549,11 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
     });
     const family: RawEvent[] = [];
     for (const cal of this._familyCals()) {
+      const isRouted = routed.includes(cal);
       for (const ev of this._calData.get(cal) ?? []) {
         const raw = parseRawEvent(ev, -1, cal, this._calMeta(cal).color ?? "");
+        // claimed by a person: shown in their column instead
+        if (raw && isRouted && claimFor(raw.summary, persons)) continue;
         if (raw && !this._hidden(raw.summary) && this._allowed(raw.summary)) {
           raw.summary = this._cleanTitle(raw.summary);
           family.push(raw);
@@ -1791,6 +1833,8 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
     icon?: string;
     title_field?: string;
     private?: boolean;
+    route_by_prefix?: boolean;
+    strip_prefix?: boolean;
   } {
     return (entity && this._config.calendars?.[entity]) || {};
   }
@@ -3309,6 +3353,10 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
 
   private _renderWeek() {
     const short = weekdayNames(this.hass, "short", this._weekStartJs);
+    const dayMonth = new Intl.DateTimeFormat(this.hass.locale?.language || undefined, {
+      day: "numeric",
+      month: "numeric",
+    });
     // optionally hide persons without any events in the shown week
     const people = this._persons
       .map((p, i) => ({ p, i }))
@@ -3358,7 +3406,14 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
                 }}
               >
                 <span class="sr">${this._dateLabel(this._dateForDay(d))}:</span>
-                <b>${short[d]}</b>${this._weatherChip(this._dateForDay(d), "short")}
+                ${
+                  this._config.week_dates
+                    ? html`<span class="wdname" aria-hidden="true"
+                        ><b>${short[d]}</b
+                        ><small>${dayMonth.format(this._dateForDay(d))}</small></span
+                      >`
+                    : html`<b>${short[d]}</b>`
+                }${this._weatherChip(this._dateForDay(d), "short")}
                 ${this._familyOn(this._dateForDay(d)).map((r) =>
                   this._familyChip(r, this._dateForDay(d)),
                 )}
@@ -6729,6 +6784,16 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
       align-items: center;
       font-size: 12.5px;
     }
+    .wday .wdname {
+      display: inline-flex;
+      flex-direction: column;
+      line-height: 1.15;
+    }
+    .wday .wdname small {
+      font-size: 11px;
+      opacity: 0.75;
+      font-variant-numeric: tabular-nums;
+    }
     .wcell {
       min-height: 70px;
       border-left: 1px solid var(--divider-color);
@@ -6963,7 +7028,7 @@ if (!customElements.get("family-board-card")) {
 });
 
 console.info(
-  "%c FAMILY-BOARD-CARD %c v0.36.0 ",
+  "%c FAMILY-BOARD-CARD %c v0.37.0 ",
   "background:#5B8CFF;color:#fff;border-radius:3px 0 0 3px",
   "background:#222;color:#fff;border-radius:0 3px 3px 0",
 );

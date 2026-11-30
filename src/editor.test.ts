@@ -188,7 +188,7 @@ describe("private calendar switch", () => {
     el.addEventListener("config-changed", (e) =>
       seen.push((e as CustomEvent).detail.config as Record<string, unknown>),
     );
-    const boxes = root.querySelectorAll<HTMLInputElement>(".cal-private input");
+    const boxes = root.querySelectorAll<HTMLInputElement>(".cal-private:not(.cal-route) input");
     expect(boxes).toHaveLength(2);
     expect(root.querySelector(".cal-private")?.textContent).toContain("nur „Privat“");
     boxes[1].checked = true;
@@ -196,11 +196,42 @@ describe("private calendar switch", () => {
     expect(seen[seen.length - 1]?.calendars).toEqual({ "calendar.work": { private: true } });
     el.setConfig(seen[seen.length - 1]!);
     await el.updateComplete;
-    const again = root.querySelectorAll<HTMLInputElement>(".cal-private input");
+    const again = root.querySelectorAll<HTMLInputElement>(".cal-private:not(.cal-route) input");
     expect(again[1].checked).toBe(true);
     again[1].checked = false;
     again[1].dispatchEvent(new Event("change"));
     expect(seen[seen.length - 1]?.calendars).toBeUndefined();
+  });
+});
+
+describe("shared calendar routing", () => {
+  it("writes route_by_prefix and offers strip_prefix only once routing is on", async () => {
+    const { el, root } = await mountEditor({
+      persons: [
+        { name: "Anna", calendar: ["calendar.anna"] },
+        { name: "Family", calendar: ["calendar.family"] },
+      ],
+    });
+    const seen: Array<Record<string, unknown>> = [];
+    el.addEventListener("config-changed", (e) =>
+      seen.push((e as CustomEvent).detail.config as Record<string, unknown>),
+    );
+    let boxes = root.querySelectorAll<HTMLInputElement>(".cal-route input");
+    expect(boxes).toHaveLength(2); // one per calendar
+    boxes[1].checked = true;
+    boxes[1].dispatchEvent(new Event("change"));
+    expect(seen[seen.length - 1]?.calendars).toEqual({
+      "calendar.family": { route_by_prefix: true },
+    });
+    el.setConfig(seen[seen.length - 1]!);
+    await el.updateComplete;
+    boxes = root.querySelectorAll<HTMLInputElement>(".cal-route input");
+    expect(boxes).toHaveLength(3); // + strip_prefix for the routed one
+    boxes[2].checked = true;
+    boxes[2].dispatchEvent(new Event("change"));
+    expect(seen[seen.length - 1]?.calendars).toEqual({
+      "calendar.family": { route_by_prefix: true, strip_prefix: true },
+    });
   });
 });
 
