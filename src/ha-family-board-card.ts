@@ -128,6 +128,7 @@ export interface FamilyBoardConfig extends LovelaceCardConfig {
   drag_drop?: boolean; // drag to move / resize events in the day view. default true
   compact?: boolean; // denser spacing + smaller fonts in one switch
   style?: StyleName; // ready-made look: classic (default), planner, blueprint, aurora, concrete, night, contrast
+  ha_theme?: string; // an installed Home Assistant theme for this card only
   palette?: string; // person colours: default, pastel, vivid, earth, colorblind
   accent_color?: string; // highlight colour (selected tab, today); default: the theme's
   now_color?: string; // colour of the now line; default: the theme's error colour
@@ -220,6 +221,7 @@ export const STYLES = [
   "concrete",
   "night",
   "contrast",
+  "apple",
 ] as const;
 export type StyleName = (typeof STYLES)[number];
 
@@ -262,6 +264,19 @@ export const PALETTES: Record<string, string[]> = {
     "#B07A7A",
     "#708090",
   ],
+  // the iOS system colours (light variants)
+  system: [
+    "#0088FF",
+    "#34C759",
+    "#FF8D28",
+    "#CB30E0",
+    "#FF2D55",
+    "#00C3D0",
+    "#6155F5",
+    "#FF383C",
+    "#00C8B3",
+    "#AC7F5E",
+  ],
   // Okabe-Ito and Tol: told apart with every common kind of colour blindness
   colorblind: [
     "#E69F00",
@@ -288,6 +303,7 @@ export function luminance(hex: string): number {
 export function paletteOf(cfg: { palette?: string; style?: string } | undefined): string[] {
   const named = cfg?.palette && PALETTES[cfg.palette];
   if (named) return named;
+  if (cfg?.style === "apple") return PALETTES.system;
   return cfg?.style === "contrast" ? PALETTES.colorblind : PERSON_PALETTE;
 }
 
@@ -764,7 +780,39 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
     return list.some((id) => this.hass?.states[id]?.state === "on");
   }
 
+  private _themeKey = "";
+  private _themeVars: string[] = [];
+  /**
+   * `ha_theme`: give this card one of the installed Home Assistant themes,
+   * whatever the dashboard uses - its variables (and the light/dark mode
+   * part) go onto the card. Also mirrors HA's dark mode as [fbdark].
+   */
+  private _applyHaTheme(): void {
+    const themes = (this.hass as any)?.themes;
+    const dark = themes?.darkMode === true;
+    this.toggleAttribute("fbdark", dark);
+    const name = this._config?.ha_theme;
+    const key = `${name ?? ""}|${dark}|${name ? JSON.stringify(themes?.themes?.[name] ?? null) : ""}`;
+    if (key === this._themeKey) return;
+    this._themeKey = key;
+    for (const v of this._themeVars) this.style.removeProperty(v);
+    this._themeVars = [];
+    const theme = name ? themes?.themes?.[name] : undefined;
+    if (!theme) return;
+    const { modes, ...base } = theme as Record<string, unknown> & {
+      modes?: Record<string, Record<string, string>>;
+    };
+    const vars = { ...base, ...(modes?.[dark ? "dark" : "light"] ?? {}) };
+    for (const [k, v] of Object.entries(vars)) {
+      if (typeof v !== "string" && typeof v !== "number") continue;
+      const prop = `--${k}`;
+      this.style.setProperty(prop, String(v));
+      this._themeVars.push(prop);
+    }
+  }
+
   protected willUpdate(changed: PropertyValues): void {
+    this._applyHaTheme();
     // movement in the room wakes the night screen; it stays awake while the
     // sensor reports motion and for a while after (like a touch)
     if (changed.has("hass")) {
@@ -4683,6 +4731,123 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
     }
     :host([fbstyle="planner"]) .event {
       border-top: 3px solid var(--pc);
+    }
+
+    /* Apple: the system look - grouped background, white inset panels,
+       SF type, soft tinted events, a translucent bar; light and dark
+       follow Home Assistant's mode */
+    :host([fbstyle="apple"]) {
+      --fb-scene-base: #f2f2f7;
+      --card-background-color: #ffffff;
+      --ha-card-background: #ffffff;
+      --primary-background-color: #f2f2f7;
+      --secondary-background-color: rgba(118, 118, 128, 0.12);
+      --primary-text-color: #000000;
+      --secondary-text-color: #6c6c70;
+      --divider-color: rgba(60, 60, 67, 0.16);
+      --primary-color: #0088ff;
+      --text-primary-color: #ffffff;
+      --fb-accent: #0088ff;
+      --fb-now-color: #ff383c;
+      --fb-soft-text: #3a3a3c;
+      --fb-hourline: rgba(60, 60, 67, 0.12);
+      --fb-halfhour: rgba(60, 60, 67, 0.05);
+      --fb-row-shade: transparent;
+      --fb-fill: 16%;
+      --fb-fill-chip: 18%;
+      --fb-radius: 9px;
+      --fb-radius-sm: 6px;
+      --fb-panel: #ffffff;
+      --fb-bar: rgba(249, 249, 249, 0.82);
+      --fb-seg: rgba(118, 118, 128, 0.12);
+      --fb-seg-on: #ffffff;
+      --fb-avatar-ring: 0 0 0 2px #ffffff, 0 1px 3px rgba(0, 0, 0, 0.12);
+      --fb-title-size: 22px;
+      --fb-name-size: 13px;
+      font-family:
+        -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Helvetica Neue",
+        system-ui, sans-serif;
+    }
+    :host([fbstyle="apple"][fbdark]) {
+      --fb-scene-base: #000000;
+      --card-background-color: #1c1c1e;
+      --ha-card-background: #1c1c1e;
+      --primary-background-color: #000000;
+      --secondary-background-color: rgba(118, 118, 128, 0.24);
+      --primary-text-color: #ffffff;
+      --secondary-text-color: #98989f;
+      --divider-color: rgba(84, 84, 88, 0.6);
+      --primary-color: #0091ff;
+      --fb-accent: #0091ff;
+      --fb-now-color: #ff4245;
+      --fb-soft-text: #e5e5ea;
+      --fb-hourline: rgba(84, 84, 88, 0.45);
+      --fb-halfhour: rgba(84, 84, 88, 0.2);
+      --fb-fill: 30%;
+      --fb-fill-chip: 32%;
+      --fb-panel: #1c1c1e;
+      --fb-bar: rgba(22, 22, 24, 0.8);
+      --fb-seg: rgba(118, 118, 128, 0.24);
+      --fb-seg-on: #636366;
+      --fb-avatar-ring: 0 0 0 2px #1c1c1e;
+    }
+    :host([fbstyle="apple"]) ha-card {
+      border: none;
+      border-radius: 22px;
+      box-shadow: none;
+    }
+    :host([fbstyle="apple"]) .top {
+      position: sticky;
+      top: 0;
+      z-index: 8;
+      background: var(--fb-bar);
+      backdrop-filter: saturate(180%) blur(20px);
+      -webkit-backdrop-filter: saturate(180%) blur(20px);
+      border-bottom: 0.5px solid var(--divider-color);
+      padding: 14px 20px;
+    }
+    :host([fbstyle="apple"]) .title {
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+    /* the view switch as a segmented control */
+    :host([fbstyle="apple"]) .switch {
+      background: var(--fb-seg);
+      border-radius: 9px;
+      padding: 2px;
+      gap: 0;
+    }
+    :host([fbstyle="apple"]) .switch button {
+      border-radius: 7px;
+      font-weight: 500;
+      color: var(--primary-text-color);
+      background: transparent;
+    }
+    :host([fbstyle="apple"]) .switch button.on {
+      background: var(--fb-seg-on);
+      color: var(--primary-text-color);
+      font-weight: 600;
+      box-shadow:
+        0 3px 8px rgba(0, 0, 0, 0.12),
+        0 3px 1px rgba(0, 0, 0, 0.04);
+    }
+    /* content on inset panels, like grouped lists */
+    :host([fbstyle="apple"]) :is(.board, .tlwrap, .weekwrap, .monthwrap, .agenda) {
+      background: var(--fb-panel);
+      border-radius: 14px;
+      margin: 0 12px 12px;
+    }
+    :host([fbstyle="apple"]) .focus {
+      padding: 10px 12px;
+    }
+    :host([fbstyle="apple"]) .event,
+    :host([fbstyle="apple"]) .wchip {
+      border-left: 3px solid var(--pc);
+      font-weight: 600;
+    }
+    :host([fbstyle="apple"]) :is(.pname, .nname) {
+      font-weight: 600;
+      letter-spacing: -0.01em;
     }
 
     /* Blueprint: an architect's drawing, major and minor grid, technical type */

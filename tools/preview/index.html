@@ -94,6 +94,11 @@ const PHONE = lang === "de"
   ? { pins: ["Oma ruft heute Abend an", "Schlüssel liegt beim Nachbarn", "Turnbeutel für Mia!"], msg: "Ben: Bin um 18:30 da, Stau auf der A3" }
   : { pins: ["Grandma calls tonight", "Key is with the neighbours", "Gym bag for Mia!"], msg: "Ben: Home at 6:30, traffic on the highway" };
 const hass = {
+  themes:{ darkMode: Q.has("dark"), themes:{
+    "Sunset": { "primary-color":"#e8590c", "accent-color":"#e8590c",
+      modes:{ light:{ "card-background-color":"#fff8f1", "primary-text-color":"#3d2516", "secondary-text-color":"#8a5a3c", "divider-color":"#f1d9c4", "primary-background-color":"#fdf0e4" },
+              dark:{ "card-background-color":"#2a1d17", "primary-text-color":"#fbe9dc", "secondary-text-color":"#d1a58a", "divider-color":"#4a3328", "primary-background-color":"#1c130f" } } },
+    "Forest": { "primary-color":"#2f9e44", "card-background-color":"#f3f8f1", "primary-text-color":"#1e2b1c", "secondary-text-color":"#56704f", "divider-color":"#d5e5cf" } } },
   locale:{language:lang,time_format:lang==="de"?"24":"12"},
   states:{
     "person.anna":person("Anna","home",[-14,0]), "person.ben":person("Ben","not_home",[8,25]),
@@ -155,6 +160,7 @@ el.setConfig({
                "calendar.ferien": { icon: "mdi:beach", color: "#22C55E" } },
   swipe: Q.has("swipe"),
   week_dates: Q.has("dates"),
+  ha_theme: Q.get("theme") || undefined,
   full_height: Q.has("full"),
   pinboard: Q.has("phone") ? "todo.pinnwand" : undefined,
   message_entity: Q.has("phone") ? "input_text.wand" : undefined,
