@@ -41,6 +41,14 @@
 <td valign="top"><b>Night sky</b> – stars and glowing edges<br><img src="docs/preview-style-night-en.png" alt="Family Board Card – Night sky"></td>
 <td valign="top"><b>High contrast</b> – outlines, colour-blind safe<br><img src="docs/preview-style-contrast-en.png" alt="Family Board Card – High contrast"></td>
 </tr>
+<tr>
+<td valign="top"><b>Clear</b> – a calm system look with inset panels and a segmented switch<br><img src="docs/preview-style-clear-en.png" alt="Family Board Card – Clear"></td>
+<td valign="top"><b>Clear, dark</b> – follows Home Assistant's dark mode<br><img src="docs/preview-style-clear-dark-en.png" alt="Family Board Card – Clear, dark"></td>
+</tr>
+<tr>
+<td valign="top"><b>Your Home Assistant theme</b> – any installed theme for this card only (`ha_theme`), here with dates in the week view<br><img src="docs/preview-style-theme-en.png" alt="Family Board Card – Home Assistant theme"></td>
+<td></td>
+</tr>
 </table>
 
 A family calendar — a “who is where, when” board — for [Home Assistant](https://www.home-assistant.io/). People are columns across the top (with the avatar from their `person.*` entity), time runs down the left. The card shows at a glance which activities happen at the same time in different places — for up to 10 people.
@@ -72,7 +80,7 @@ A family calendar — a “who is where, when” board — for [Home Assistant](
 - **Pick your views** – choose in the editor which switchers (now/day/timeline/week/month/agenda) appear.
 - **Week navigation** – page back and forth, a click on the date range jumps back to “today”. With `swipe: true`, a swipe on a touch screen pages too: a day in the day view and timeline, a week in the week view and agenda, a month in the month view. Where the board itself scrolls sideways (a wide timeline on a phone), scrolling wins.
 - **Theme-aware** – picks up the colors and fonts of the active dashboard theme (uses HA CSS variables throughout).
-- **Ready-made designs** – `style: planner | blueprint | aurora | concrete | night | contrast` turns the board into a complete design: a drawn scene behind it (a dotted notebook page, an architect's blueprint, colour clouds behind frosted glass, concrete with a wooden header, a starry sky), its own colours, type and event cards. No photos are loaded – everything is drawn in a few kilobytes. `palette` picks the person colours (`pastel`, `vivid`, `earth`, `colorblind`), and `accent_color`, `now_color` and `background_color` set single colours; text stays readable on any background. All of it is picked from tiles in the editor.
+- **Ready-made designs** – `style: planner | blueprint | aurora | concrete | night | contrast | clear` turns the board into a complete design: a drawn scene behind it (a dotted notebook page, an architect's blueprint, colour clouds behind frosted glass, concrete with a wooden header, a starry sky), its own colours, type and event cards. `clear` is a calm system look – grouped background, inset panels, a translucent header and a segmented view switch – in light and dark, following Home Assistant's mode. No photos are loaded – everything is drawn in a few kilobytes. `palette` picks the person colours (`pastel`, `vivid`, `earth`, `colorblind`, `system`), `ha_theme` gives the card any installed Home Assistant theme (independent of the dashboard), and `accent_color`, `now_color` and `background_color` set single colours; text stays readable on any background. All of it is picked from tiles in the editor.
 - **Configurable** – 15/30/60 min grid, day window, weekend on/off, color by person or location, auto refresh.
 - **Drag & drop** – in the day view, drag events to move them (time) and drag the bottom edge to change the duration; snaps to the time grid and writes straight back to the calendar – **only** for writable calendars and single events (no series).
 - **Manage events** – create/edit/delete right in the card, **but only** for calendars that support it (Local Calendar, CalDAV …). Read-only calendars (e.g. ICS subscriptions) are detected automatically and shown read-only. New events can repeat (**every day, week, month or year**, optionally until a date) – "football every Tuesday" is one entry. Recurring events: choose **“this event only / this and following”** when editing.
@@ -184,8 +192,9 @@ persons:
 | `filter_duplicates` | boolean | `false` | Show identical events (title + time) only once per person and in the agenda |
 | `calendars` | map | – | Per calendar `color`, `label`, `icon` (mdi), `title_field`, `private: true` (every event shows only “Private”), `route_by_prefix: true` (hands events to the person whose `claim_prefix` matches) and `strip_prefix: true` – all editable in the editor |
 | `compact` | boolean | `false` | Compact layout: smaller fonts and tighter spacing |
-| `style` | string | `classic` | Ready-made design: `classic` (your HA theme), `planner`, `blueprint`, `aurora`, `concrete`, `night`, `contrast` |
-| `palette` | string | `default` | Person colours: `default`, `pastel`, `vivid`, `earth`, `colorblind` (the `contrast` style uses `colorblind` unless set) |
+| `style` | string | `classic` | Ready-made design: `classic` (your HA theme), `planner`, `blueprint`, `aurora`, `concrete`, `night`, `contrast`, `clear` (light and dark follow Home Assistant) |
+| `palette` | string | `default` | Person colours: `default`, `pastel`, `vivid`, `earth`, `colorblind`, `system` (the `contrast` style uses `colorblind`, `clear` uses `system` unless set) |
+| `ha_theme` | string | – | An installed Home Assistant theme for this card only, e.g. `Catppuccin Mocha`; its light/dark part follows HA. Applies to the `classic` style; `accent_color` & co. still win |
 | `accent_color` / `now_color` / `background_color` | colour | – | `#rrggbb` for the highlight, the now line and the card background; text switches to dark or light to stay readable |
 | `map_url` | string | Google | Template for the location link, `{location}` is substituted, e.g. `https://maps.apple.com/?q={location}` |
 | `event_size` | number | – | Font size of the event titles in px (editor slider, sets `--fb-event-size`) |

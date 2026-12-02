@@ -561,10 +561,21 @@ for (const extra of ["", "&phone=1"]) {
 }
 
 /* --- every ready-made style: clean structure, readable event text ------ */
-for (const style of ["planner", "blueprint", "aurora", "concrete", "night", "contrast"]) {
+// the clear style follows Home Assistant's dark mode itself: every view, both modes;
+// a Home Assistant theme picked with ha_theme goes through the same checks
+const LOOKS = [
+  ...["planner", "blueprint", "aurora", "concrete", "night", "contrast"].map((s) => [
+    s,
+    `&style=${s}`,
+    ["day", "week"],
+  ]),
+  ["clear", "&style=clear", ["now", "day", "timeline", "week", "month", "agenda"]],
+  ["ha_theme Sunset", "&theme=Sunset", ["day", "week"]],
+];
+for (const [style, extra, views] of LOOKS) {
   for (const dark of [false, true]) {
-    for (const view of ["day", "week"]) {
-      const { page, errors } = await open({ view, dark, extra: `&style=${style}` });
+    for (const view of views) {
+      const { page, errors } = await open({ view, dark, extra });
       const name = `${style}, ${view}${dark ? ", dunkel" : ""}`;
       const found = await axe(page, null, { rules: { "color-contrast": { enabled: false } } });
       check(
@@ -572,10 +583,14 @@ for (const style of ["planner", "blueprint", "aurora", "concrete", "night", "con
         found.length === 0,
         found.join(", "),
       );
-      const sel =
-        view === "day"
-          ? ".event:not(.past) .etitle, .event:not(.past) .etime"
-          : ".wchip:not(.past)";
+      const sel = {
+        day: ".event:not(.past) .etitle, .event:not(.past) .etime",
+        week: ".wchip:not(.past)",
+        now: ".nrow",
+        timeline: ".tlbar:not(.past)",
+        month: ".mchip:not(.past)",
+        agenda: ".agenda-row:not(.past)",
+      }[view];
       const contrast = await axe(
         page,
         { include: [{ fromShadowDom: ["family-board-card", sel] }] },

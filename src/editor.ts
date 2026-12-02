@@ -648,6 +648,19 @@ export class FamilyBoardCardEditor extends LitElement implements LovelaceCardEdi
           `,
         )}
       </div>
+      <ha-form
+        class="ha-theme"
+        .hass=${this.hass}
+        .data=${{ ha_theme: this._config.ha_theme ?? "" }}
+        .schema=${[{ name: "ha_theme", selector: { theme: {} } }]}
+        .computeLabel=${this._label}
+        .computeHelper=${this._helper}
+        @value-changed=${(e: CustomEvent) =>
+          this._setLook(
+            "ha_theme",
+            (e.detail.value as { ha_theme?: string }).ha_theme || undefined,
+          )}
+      ></ha-form>
       ${this._colorRow("accent_color", [
         "#03a9f4",
         "#2563eb",
@@ -1058,6 +1071,18 @@ export class FamilyBoardCardEditor extends LitElement implements LovelaceCardEdi
     .mini-night .mini-ev {
       background: color-mix(in srgb, var(--c) 25%, #14183a);
       box-shadow: 0 0 6px color-mix(in srgb, var(--c) 60%, transparent);
+    }
+    .mini-clear {
+      background: #f2f2f7;
+    }
+    .mini-clear .mini-top {
+      background: rgba(118, 118, 128, 0.14);
+      border-radius: 4px;
+    }
+    .mini-clear .mini-ev {
+      background: color-mix(in srgb, var(--c) 16%, #fff);
+      border-left: 2px solid var(--c);
+      border-radius: 3px;
     }
     .mini-contrast .mini-ev {
       background: transparent;

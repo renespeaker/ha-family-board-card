@@ -41,6 +41,14 @@
 <td valign="top"><b>Nachthimmel</b> – Sterne und leuchtende Ränder<br><img src="docs/preview-style-night.png" alt="Family Board Card – Nachthimmel"></td>
 <td valign="top"><b>Hoher Kontrast</b> – Konturen, farbenblind-sicher<br><img src="docs/preview-style-contrast.png" alt="Family Board Card – Hoher Kontrast"></td>
 </tr>
+<tr>
+<td valign="top"><b>Klar</b> – ruhiges System-Design mit eingesetzten Flächen und Segment-Schalter<br><img src="docs/preview-style-clear.png" alt="Family Board Card – Klar"></td>
+<td valign="top"><b>Klar, dunkel</b> – folgt dem Dunkelmodus von Home Assistant<br><img src="docs/preview-style-clear-dark.png" alt="Family Board Card – Klar, dunkel"></td>
+</tr>
+<tr>
+<td valign="top"><b>Dein Home-Assistant-Theme</b> – jedes installierte Theme nur für diese Karte (`ha_theme`), hier mit Datum in der Wochenansicht<br><img src="docs/preview-style-theme.png" alt="Family Board Card – Home-Assistant-Theme"></td>
+<td></td>
+</tr>
 </table>
 
 Ein Familienkalender bzw. „Wer ist wann wo"-Board für [Home Assistant](https://www.home-assistant.io/). Personen stehen als Spalten oben (mit Avatar aus der `person.*`-Entität), links läuft die Zeitleiste. Die Karte zeigt auf einen Blick, welche Aktivitäten gleichzeitig an unterschiedlichen Orten stattfinden — für bis zu 10 Personen.
@@ -72,7 +80,7 @@ Ein Familienkalender bzw. „Wer ist wann wo"-Board für [Home Assistant](https:
 - **Ansichten wählbar** – im Editor festlegen, welche Umschalter (Jetzt/Tag/Zeitstrahl/Woche/Monat/Agenda) erscheinen.
 - **Wochen-Navigation** – vor/zurück blättern, ein Klick auf den Datumsbereich springt zurück zu „heute". Mit `swipe: true` blättert auf Touchscreens auch Wischen: einen Tag in Tagesansicht und Zeitstrahl, eine Woche in Woche und Agenda, einen Monat in der Monatsansicht. Wo das Board selbst seitlich scrollt (ein breiter Zeitstrahl auf dem Handy), gewinnt das Scrollen.
 - **Theme-aware** – übernimmt Farben und Schrift des aktiven Dashboard-Themes (nutzt durchgehend HA-CSS-Variablen).
-- **Fertige Designs** – `style: planner | blueprint | aurora | concrete | night | contrast` macht aus dem Board ein komplettes Design: eine gezeichnete Szene dahinter (Notizbuchseite mit Punktraster, Architekten-Bauplan, Farbwolken hinter Milchglas, Beton mit Holz-Kopfzeile, Sternenhimmel), eigene Farben, Schrift und Termin-Karten. Es werden keine Fotos geladen – alles ist in wenigen Kilobyte gezeichnet. `palette` wählt die Personenfarben (`pastel`, `vivid`, `earth`, `colorblind`), `accent_color`, `now_color` und `background_color` setzen einzelne Farben; Text bleibt auf jedem Hintergrund lesbar. Alles lässt sich im Editor über Kacheln auswählen.
+- **Fertige Designs** – `style: planner | blueprint | aurora | concrete | night | contrast | clear` macht aus dem Board ein komplettes Design: eine gezeichnete Szene dahinter (Notizbuchseite mit Punktraster, Architekten-Bauplan, Farbwolken hinter Milchglas, Beton mit Holz-Kopfzeile, Sternenhimmel), eigene Farben, Schrift und Termin-Karten. `clear` („Klar“) ist ein ruhiges System-Design – grauer Grund, eingesetzte Flächen, durchscheinende Kopfzeile und Segment-Schalter für die Ansichten – in Hell und Dunkel nach dem Modus von Home Assistant. Es werden keine Fotos geladen – alles ist in wenigen Kilobyte gezeichnet. `palette` wählt die Personenfarben (`pastel`, `vivid`, `earth`, `colorblind`, `system`), `ha_theme` gibt der Karte ein beliebiges installiertes Home-Assistant-Theme (unabhängig vom Dashboard), `accent_color`, `now_color` und `background_color` setzen einzelne Farben; Text bleibt auf jedem Hintergrund lesbar. Alles lässt sich im Editor über Kacheln auswählen.
 - **Konfigurierbar** – Zeitraster 15/30/60 min, Tagesfenster, Wochenende ein/aus, Einfärben nach Person oder Ort, Auto-Aktualisierung.
 - **Drag & Drop** – in der Tagesansicht Termine per Ziehen verschieben (Uhrzeit) und am unteren Rand die Dauer ändern; rastet aufs Zeitraster und schreibt direkt in den Kalender zurück – **nur** bei schreibbaren Kalendern, Einzeltermine (keine Serien).
 - **Termine verwalten** – anlegen/bearbeiten/löschen direkt in der Karte, **aber nur** bei Kalendern, die das unterstützen (Local Calendar, CalDAV …). Schreibgeschützte Kalender (z. B. ICS-Abos) werden automatisch erkannt und nur angezeigt. Neue Termine lassen sich wiederholen (**jeden Tag, jede Woche, jeden Monat oder jedes Jahr**, optional bis zu einem Datum) – „jeden Dienstag Fußball" ist ein einziger Eintrag. Wiederkehrende Termine: beim Bearbeiten Wahl **„nur dieser / dieser und folgende"**.
@@ -184,8 +192,9 @@ persons:
 | `filter_duplicates` | boolean | `false` | Identische Termine (Titel+Zeit) pro Person und in der Agenda nur einmal zeigen |
 | `calendars`     | Map     | –       | Pro Kalender `color`, `label`, `icon` (mdi), `title_field`, `private: true` (alle Termine nur als „Privat“), `route_by_prefix: true` (gibt Termine an die Person, deren `claim_prefix` passt) und `strip_prefix: true` – alles im Editor pflegbar |
 | `compact`       | boolean | `false` | Kompakte Darstellung: kleinere Schriften und engere Abstände |
-| `style` | Text | `classic` | Fertiges Design: `classic` (dein HA-Theme), `planner`, `blueprint`, `aurora`, `concrete`, `night`, `contrast` |
-| `palette` | Text | `default` | Personenfarben: `default`, `pastel`, `vivid`, `earth`, `colorblind` (der Stil `contrast` nimmt `colorblind`, wenn nichts gesetzt ist) |
+| `style` | Text | `classic` | Fertiges Design: `classic` (dein HA-Theme), `planner`, `blueprint`, `aurora`, `concrete`, `night`, `contrast`, `clear` (Hell und Dunkel folgen Home Assistant) |
+| `palette` | Text | `default` | Personenfarben: `default`, `pastel`, `vivid`, `earth`, `colorblind`, `system` (der Stil `contrast` nimmt `colorblind`, `clear` nimmt `system`, wenn nichts gesetzt ist) |
+| `ha_theme` | Text | – | Ein installiertes Home-Assistant-Theme nur für diese Karte, z. B. `Catppuccin Mocha`; der Hell-/Dunkel-Teil folgt HA. Gilt für den Stil `classic`; `accent_color` & Co. haben Vorrang |
 | `accent_color` / `now_color` / `background_color` | Farbe | – | `#rrggbb` für Akzent, Jetzt-Linie und Kartenhintergrund; die Schrift wechselt zu hell oder dunkel, damit sie lesbar bleibt |
 | `map_url`       | string  | Google  | Vorlage für den Orts-Link, `{location}` wird eingesetzt, z. B. `https://maps.apple.com/?q={location}` |
 | `event_size`    | number  | –       | Schriftgröße der Termin-Titel in px (Editor-Slider, setzt `--fb-event-size`) |

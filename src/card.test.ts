@@ -55,6 +55,8 @@ interface MountOpts {
   history?: Record<string, unknown[]>;
   /** Local wall-clock time the test pretends it is. */
   now?: string;
+  /** hass.themes: installed themes and the dark-mode flag. */
+  themes?: { darkMode?: boolean; themes?: Record<string, unknown> };
 }
 
 const mounted: HTMLElement[] = [];
@@ -104,6 +106,7 @@ async function mount(config: Partial<FamilyBoardConfig>, opts: MountOpts = {}) {
   el.setConfig({ type: "custom:family-board-card", persons: [], ...config });
   el.hass = {
     locale: { language: opts.lang ?? "de", time_format: "24" },
+    themes: opts.themes ?? { darkMode: false, themes: {} },
     states,
     connection: opts.live
       ? {
@@ -410,6 +413,90 @@ describe("event clean-up", () => {
     const deduped = await mount({ ...base, persons, filter_duplicates: true }, { calendars });
     expect(withDupes.texts(".agenda-row")).toHaveLength(2);
     expect(deduped.texts(".agenda-row")).toHaveLength(1);
+  });
+});
+
+describe("clear style and Home Assistant themes", () => {
+  const persons = ["Anna", "Ben", "Mia", "Leon"].map((name) => ({
+    name,
+    calendar: `calendar.${name.toLowerCase()}`,
+  }));
+  const base: Partial<FamilyBoardConfig> = { persons, view: "day", views: ["day"] };
+  const sunset = {
+    "primary-color": "#e8590c",
+    "state-icon-color": "#a34a12",
+    modes: {
+      light: { "card-background-color": "#fff8f1" },
+      dark: { "card-background-color": "#2a1d17" },
+    },
+  };
+
+  it("brings its system palette and readable initials, and follows HA's dark mode", async () => {
+    const light = await mount({ ...base, style: "clear" });
+    expect(light.el.getAttribute("fbstyle")).toBe("clear");
+    expect(light.el.hasAttribute("fbdark")).toBe(false);
+    const dots = light.all(".avatar.initials") as HTMLElement[];
+    expect(dots[0].style.background).toMatch(/0, 136, 255|#0088ff/i);
+    // purple takes white initials, blue keeps the dark ink
+    expect(dots[3].style.color).toMatch(/255, 255, 255|#fff/i);
+    expect(dots[0].style.color).toMatch(/17, 24, 31|#11181f/i);
+    const dark = await mount({ ...base, style: "clear" }, { themes: { darkMode: true } });
+    expect(dark.el.hasAttribute("fbdark")).toBe(true);
+  });
+
+  it("leaves the classic initials alone", async () => {
+    const { all } = await mount(base);
+    expect((all(".avatar.initials")[3] as HTMLElement).style.color).toBe("");
+  });
+
+  it("puts an installed theme's variables on the card, with its light or dark part", async () => {
+    const themes = { Sunset: sunset };
+    const light = await mount({ ...base, ha_theme: "Sunset" }, { themes: { themes } });
+    expect(light.el.style.getPropertyValue("--primary-color")).toBe("#e8590c");
+    expect(light.el.style.getPropertyValue("--card-background-color")).toBe("#fff8f1");
+    expect(light.el.style.getPropertyValue("--state-icon-color")).toBe("#a34a12");
+    expect(light.el.style.getPropertyValue("--modes")).toBe("");
+    const dark = await mount(
+      { ...base, ha_theme: "Sunset" },
+      { themes: { darkMode: true, themes } },
+    );
+    expect(dark.el.style.getPropertyValue("--card-background-color")).toBe("#2a1d17");
+  });
+
+  it("keeps the theme when other options change, and picked colours win over it", async () => {
+    const themes = { Sunset: sunset };
+    const cfg = { ...base, ha_theme: "Sunset" };
+    const { el } = await mount(cfg, { themes: { themes } });
+    const card = el as unknown as {
+      setConfig(c: unknown): void;
+      requestUpdate(): void;
+      updateComplete: Promise<unknown>;
+    };
+    card.setConfig({ ...cfg, show_focus: true });
+    card.requestUpdate();
+    await card.updateComplete;
+    expect(el.style.getPropertyValue("--primary-color")).toBe("#e8590c");
+    card.setConfig({ ...cfg, accent_color: "#16a34a" });
+    card.requestUpdate();
+    await card.updateComplete;
+    expect(el.style.getPropertyValue("--primary-color")).toBe("#16a34a");
+    expect(el.style.getPropertyValue("--state-icon-color")).toBe("#a34a12");
+  });
+
+  it("takes the theme off again and ignores unknown ones", async () => {
+    const themes = { Sunset: sunset };
+    const { el } = await mount({ ...base, ha_theme: "Sunset" }, { themes: { themes } });
+    const card = el as unknown as {
+      setConfig(c: unknown): void;
+      requestUpdate(): void;
+      updateComplete: Promise<unknown>;
+    };
+    card.setConfig({ ...base });
+    card.requestUpdate();
+    await card.updateComplete;
+    expect(el.style.getPropertyValue("--state-icon-color")).toBe("");
+    const none = await mount({ ...base, ha_theme: "Gone" }, { themes: { themes } });
+    expect(none.el.style.getPropertyValue("--primary-color")).toBe("");
   });
 });
 
