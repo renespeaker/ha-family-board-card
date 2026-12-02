@@ -307,6 +307,7 @@ describe("look: style, palette and colours", () => {
       "Beton & Holz",
       "Nachthimmel",
       "Hoher Kontrast",
+      "Apple",
     ]);
     tiles[2].click();
     expect(seen[seen.length - 1].style).toBe("blueprint");

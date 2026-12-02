@@ -1059,6 +1059,18 @@ export class FamilyBoardCardEditor extends LitElement implements LovelaceCardEdi
       background: color-mix(in srgb, var(--c) 25%, #14183a);
       box-shadow: 0 0 6px color-mix(in srgb, var(--c) 60%, transparent);
     }
+    .mini-apple {
+      background: #f2f2f7;
+    }
+    .mini-apple .mini-top {
+      background: rgba(118, 118, 128, 0.14);
+      border-radius: 4px;
+    }
+    .mini-apple .mini-ev {
+      background: color-mix(in srgb, var(--c) 16%, #fff);
+      border-left: 2px solid var(--c);
+      border-radius: 3px;
+    }
     .mini-contrast .mini-ev {
       background: transparent;
       outline: 2px solid var(--c);
