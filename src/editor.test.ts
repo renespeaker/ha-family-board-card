@@ -285,7 +285,7 @@ describe("look: style, palette and colours", () => {
       (el.getAttribute("style") ?? "").replace("background:", "").trim(),
     );
 
-  it("offers seven styles and writes the chosen one; Classic removes it again", async () => {
+  it("offers every style and writes the chosen one; Classic removes it again", async () => {
     const { el, root } = await mountEditor();
     const seen = changes(el);
     const tiles = [...root.querySelectorAll<HTMLButtonElement>(".look")];
@@ -297,6 +297,7 @@ describe("look: style, palette and colours", () => {
       "concrete",
       "night",
       "contrast",
+      "apple",
     ]);
     expect(tiles.map((t) => t.textContent!.trim())).toEqual([
       "Klassisch",
