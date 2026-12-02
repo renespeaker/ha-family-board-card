@@ -87,7 +87,7 @@ A family calendar — a “who is where, when” board — for [Home Assistant](
 - **Busy days stay readable** – if more events overlap than `max_columns` allows, the extra columns are collapsed into a “+N” chip (click opens the agenda) instead of shrinking into unreadable slivers.
 - **Long events as a background band** – long-running events (after-school care, “free play”) beyond a configurable length run as a subtle full-width band behind the column instead of squeezing the short events sideways. The real appointments get the full width.
 - **Auto-fit height** – optionally the day view adapts to the available card height so that start–end hour are fully visible without scrolling (ideal for wall tablets / kiosk).
-- **Fills the screen** – person columns grow with the card width (panel view / wide cards); with `full_height` the board reaches the bottom of the screen. Column width, axis width and spacing are configurable.
+- **Fills the screen** – person columns grow with the card width (panel view / wide cards); with `full_height` every view (day, timeline, week, month, agenda) reaches the bottom of the screen. Column width, axis width and spacing are configurable.
 - **Tentative events** – events whose title matches a `tentative_patterns` pattern are drawn dashed and slightly translucent (opt-in; the calendar status is deliberately not evaluated).
 - **Entity badges per person** – any entities (phone battery, sensors …) as small chips below the person header; a click opens the more-info dialog.
 - **Kiosk mode** – optionally return to the start view and to “today” after X minutes of inactivity; larger touch targets on touch devices.
@@ -200,7 +200,7 @@ persons:
 | `hour_height` | number | `64` | Height of one hour in px (40–96) – scales the day view (wall tablet); with `fit_height` this is the upper bound |
 | `hour_width` | number | `96` | Timeline view: width of one hour in px (48–240) |
 | `fit_height` | boolean | `false` | Shrink the day view automatically so that start–end hour are fully visible without scrolling (wall tablet / kiosk) |
-| `full_height` | boolean | `false` | Stretch the board to the bottom of the screen (panel / wall tablet view); the default is a 58 % cap |
+| `full_height` | boolean | `false` | Stretch every view to the bottom of the screen (panel / wall tablet view); otherwise the height caps below apply (58–62 %) |
 | `trim_hours` | boolean | `true` | Day view: cut away empty hours at the edges so the busy part of the day gets the full height (min. 6 h window; `start_hour`/`end_hour` stay the outer bounds) |
 | `col_min_width` | number | `120` | Minimum width (px) per person column, below that the board scrolls horizontally; above it the columns grow with the card width |
 | `background_hours` | number | `3` | Timed events from this length (hrs.) on are drawn as a subtle background band instead of a column; `0` = off |
@@ -333,7 +333,10 @@ The card picks up the theme's colors and fonts automatically. For fine-tuning th
 | `--fb-hourline` / `--fb-halfhour` / `--fb-row-shade` | – | Grid lines / row shading |
 | `--fb-col-min` | `120px` | Minimum width of a person column |
 | `--fb-axis-width` | `56px` | Width of the time axis on the left |
-| `--fb-board-max-height` | `58vh` | Height cap of the day board (without `full_height`) |
+| `--fb-board-max-height` | `58vh` | Height cap of the day board and the timeline (without `full_height`) |
+| `--fb-week-max-height` | `60vh` | Height cap of the week view (e.g. `85vh` or `none`) |
+| `--fb-month-max-height` | `62vh` | Height cap of the month view |
+| `--fb-agenda-max-height` | `60vh` | Height cap of the agenda |
 | `--fb-event-pad` | `4px 7px` | Inner padding of the event blocks |
 | `--fb-head-pad` | `10px 6px` | Inner padding of the person headers |
 

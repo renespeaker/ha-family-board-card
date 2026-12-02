@@ -413,6 +413,43 @@ describe("event clean-up", () => {
   });
 });
 
+describe("full_height and height caps", () => {
+  const persons = [{ name: "Anna", calendar: "calendar.anna" }];
+  const views = ["day", "timeline", "week", "month", "agenda"] as const;
+  const boxOf: Record<(typeof views)[number], string> = {
+    day: ".board",
+    timeline: ".tlwrap",
+    week: ".weekwrap",
+    month: ".monthwrap",
+    agenda: ".agenda",
+  };
+
+  it("stretches every view's scroll area with full_height", async () => {
+    for (const view of views) {
+      const { root } = await mount({ persons, view, views: [...views], full_height: true });
+      const box = root.querySelector<HTMLElement>(boxOf[view]);
+      expect(box, view).not.toBeNull();
+      expect(box!.style.height, view).toMatch(/^\d+px$/);
+      expect(box!.style.maxHeight, view).toBe(box!.style.height);
+    }
+  });
+
+  it("keeps the default caps without full_height", async () => {
+    for (const view of views) {
+      const { root } = await mount({ persons, view, views: [...views] });
+      expect(root.querySelector<HTMLElement>(boxOf[view])!.style.height, view).toBe("");
+    }
+  });
+
+  it("lets themes and card-mod set the caps per view", async () => {
+    const { el } = await mount({ persons, view: "week", views: ["week"] });
+    const css = (el.constructor as unknown as { styles: { cssText: string } }).styles.cssText;
+    expect(css).toContain("var(--fb-week-max-height, 60vh)");
+    expect(css).toContain("var(--fb-month-max-height, 62vh)");
+    expect(css).toContain("var(--fb-agenda-max-height, 60vh)");
+  });
+});
+
 describe("routing a shared calendar by claim_prefix", () => {
   const at = (summary: string, h: number) => ({
     uid: summary,
