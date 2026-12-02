@@ -62,7 +62,10 @@ Do not start these without asking.
 - **Styles / themes – done in v0.36.0:** `style` (classic, planner, blueprint,
   aurora, concrete, night, contrast) as complete designs drawn in CSS/SVG,
   `palette`, `accent_color`, `now_color`, `background_color`; editor tiles.
-  Possible next: an own `background_image` (`/local/…` or the media folder).
+  v0.39.0 added `clear` (calm system look, light/dark via HA's dark mode,
+  `[fbdark]`), the `system` palette and `ha_theme` (installed HA theme per
+  card; picked colours win). Possible next: an own `background_image`
+  (`/local/…` or the media folder).
 - **Companion app – done in v0.35.0:** pin board (`pinboard`), presence
   (`show_presence`: "since", timeline strip), ETA (`eta`), pings with answers
   (`notify` per person, `ping_topics`), wall messages (`message_entity`,
