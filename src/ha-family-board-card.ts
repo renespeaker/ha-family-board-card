@@ -62,6 +62,8 @@ type ViewName = "now" | "day" | "week" | "month" | "agenda" | "timeline";
 const ALL_VIEWS: ViewName[] = ["now", "day", "timeline", "week", "month", "agenda"];
 /** Views shown when `views` is not configured. "now" is opt-in, so existing boards stay as they are. */
 const DEFAULT_VIEWS: ViewName[] = ["day", "timeline", "week", "month", "agenda"];
+/** The scroll areas `full_height` stretches, one per view. */
+const FULL_HEIGHT_BOXES = ".board, .tlwrap, .weekwrap, .monthwrap, .agenda";
 
 interface PersonConfig {
   name?: string;
@@ -953,26 +955,28 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
   }
 
   /**
-   * `full_height`: stretch the board down to the bottom of the viewport
+   * `full_height`: stretch the active view's scroll area (day board,
+   * timeline, week, month, agenda) down to the bottom of the viewport
    * (wall-tablet / panel view). Applied as inline styles so the default
-   * 58vh cap stays for normal dashboards.
+   * caps (--fb-*-max-height) stay for normal dashboards.
    */
   private _applyFullHeight(): void {
-    const board = this.renderRoot?.querySelector(".board") as HTMLElement | null;
-    if (!board) return;
-    if (!this._config?.full_height) {
-      if (board.style.height) {
-        board.style.height = "";
-        board.style.maxHeight = "";
+    const boxes = this.renderRoot?.querySelectorAll<HTMLElement>(FULL_HEIGHT_BOXES);
+    for (const box of boxes ?? []) {
+      if (!this._config?.full_height) {
+        if (box.style.height) {
+          box.style.height = "";
+          box.style.maxHeight = "";
+        }
+        continue;
       }
-      return;
-    }
-    const top = board.getBoundingClientRect().top + window.scrollY;
-    const h = Math.max(200, Math.round(window.innerHeight - top - 16));
-    const want = `${h}px`;
-    if (board.style.height !== want) {
-      board.style.height = want;
-      board.style.maxHeight = want;
+      const top = box.getBoundingClientRect().top + window.scrollY;
+      const h = Math.max(200, Math.round(window.innerHeight - top - 16));
+      const want = `${h}px`;
+      if (box.style.height !== want) {
+        box.style.height = want;
+        box.style.maxHeight = want;
+      }
     }
   }
 
@@ -6131,7 +6135,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
     }
     /* agenda */
     .agenda {
-      max-height: 60vh;
+      max-height: var(--fb-agenda-max-height, 60vh);
       overflow: auto;
       padding: 4px 0 8px;
     }
@@ -6203,7 +6207,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
     /* month */
     .monthwrap {
       overflow: auto;
-      max-height: 62vh;
+      max-height: var(--fb-month-max-height, 62vh);
       padding: 0 8px 8px;
     }
     .monthhead {
@@ -6739,7 +6743,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
     /* week */
     .weekwrap {
       overflow: auto;
-      max-height: 60vh;
+      max-height: var(--fb-week-max-height, 60vh);
     }
     .weekgrid {
       display: grid;
@@ -7028,7 +7032,7 @@ if (!customElements.get("family-board-card")) {
 });
 
 console.info(
-  "%c FAMILY-BOARD-CARD %c v0.37.0 ",
+  "%c FAMILY-BOARD-CARD %c v0.38.0 ",
   "background:#5B8CFF;color:#fff;border-radius:3px 0 0 3px",
   "background:#222;color:#fff;border-radius:0 3px 3px 0",
 );
