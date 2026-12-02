@@ -297,7 +297,7 @@ describe("look: style, palette and colours", () => {
       "concrete",
       "night",
       "contrast",
-      "apple",
+      "clear",
     ]);
     expect(tiles.map((t) => t.textContent!.trim())).toEqual([
       "Klassisch",
@@ -307,7 +307,7 @@ describe("look: style, palette and colours", () => {
       "Beton & Holz",
       "Nachthimmel",
       "Hoher Kontrast",
-      "Apple",
+      "Klar",
     ]);
     tiles[2].click();
     expect(seen[seen.length - 1].style).toBe("blueprint");
@@ -316,6 +316,26 @@ describe("look: style, palette and colours", () => {
     expect(root.querySelector(".look.on")?.getAttribute("data-style")).toBe("blueprint");
     root.querySelector<HTMLButtonElement>('.look[data-style="classic"]')!.click();
     expect("style" in seen[seen.length - 1]).toBe(false);
+  });
+
+  it("offers the installed Home Assistant themes and writes ha_theme", async () => {
+    const { el, root } = await mountEditor();
+    const seen = changes(el);
+    const form = root.querySelector<HTMLElement & { schema: unknown; data: unknown }>(
+      "ha-form.ha-theme",
+    )!;
+    expect(form.schema).toEqual([{ name: "ha_theme", selector: { theme: {} } }]);
+    const pick = (value: string) =>
+      form.dispatchEvent(
+        new CustomEvent("value-changed", { detail: { value: { ha_theme: value } } }),
+      );
+    pick("Sunset");
+    expect(seen[seen.length - 1].ha_theme).toBe("Sunset");
+    (el as Ed).setConfig(seen[seen.length - 1]);
+    await (el as Ed).updateComplete;
+    expect(form.data).toEqual({ ha_theme: "Sunset" });
+    pick("");
+    expect("ha_theme" in seen[seen.length - 1]).toBe(false);
   });
 
   it("a palette changes the person dots and the colours offered per person", async () => {

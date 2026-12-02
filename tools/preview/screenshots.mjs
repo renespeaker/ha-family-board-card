@@ -64,6 +64,9 @@ const SHOTS = [
   ["style-concrete", "view=day&alerts=1&style=concrete", 1000, 560, NOW, 0, 1],
   ["style-night", "view=day&alerts=1&style=night", 1000, 560, NOW, 0, 1],
   ["style-contrast", "view=day&alerts=1&style=contrast", 1000, 560, NOW, 0, 1],
+  ["style-clear", "view=day&alerts=1&style=clear", 1000, 560, NOW, 0, 1],
+  ["style-clear-dark", "view=day&alerts=1&style=clear&dark=1", 1000, 560, NOW, 0, 1],
+  ["style-theme", "view=week&theme=Sunset&dates=1", 1000, 560, NOW, 0, 1],
   // the slideshow starts after a minute without touch: wind the clock on
   ["saver", "view=now&saver=1", 1100, 520, NOW, 65000],
 ];

@@ -127,7 +127,7 @@ export interface FamilyBoardConfig extends LovelaceCardConfig {
   late_warning?: number; // warn N minutes before an event with a place when that person is still home
   drag_drop?: boolean; // drag to move / resize events in the day view. default true
   compact?: boolean; // denser spacing + smaller fonts in one switch
-  style?: StyleName; // ready-made look: classic (default), planner, blueprint, aurora, concrete, night, contrast
+  style?: StyleName; // ready-made look: classic (default), planner, blueprint, aurora, concrete, night, contrast, clear
   ha_theme?: string; // an installed Home Assistant theme for this card only
   palette?: string; // person colours: default, pastel, vivid, earth, colorblind
   accent_color?: string; // highlight colour (selected tab, today); default: the theme's
@@ -221,7 +221,7 @@ export const STYLES = [
   "concrete",
   "night",
   "contrast",
-  "apple",
+  "clear",
 ] as const;
 export type StyleName = (typeof STYLES)[number];
 
@@ -264,12 +264,12 @@ export const PALETTES: Record<string, string[]> = {
     "#B07A7A",
     "#708090",
   ],
-  // the iOS system colours (light variants)
+  // bright system colours, as phones use them (light variants)
   system: [
     "#0088FF",
     "#34C759",
     "#FF8D28",
-    "#CB30E0",
+    "#B02FC2", // purple in its increased-contrast tone: initials stay readable
     "#FF2D55",
     "#00C3D0",
     "#6155F5",
@@ -299,11 +299,23 @@ export function luminance(hex: string): number {
   return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2];
 }
 
+/**
+ * Initials ink for a coloured avatar: white or near-black, whichever reads
+ * better on that colour (WCAG contrast). Non-hex colours keep the dark ink.
+ */
+export function initialsInk(bg: string): string {
+  if (!/^#[0-9a-f]{6}$/i.test(bg)) return "#11181f";
+  const l = luminance(bg);
+  const onWhite = 1.05 / (l + 0.05);
+  const onDark = (l + 0.05) / (luminance("#11181f") + 0.05);
+  return onWhite > onDark ? "#ffffff" : "#11181f";
+}
+
 /** The palette a config asks for; the contrast style brings the colour-blind one along. */
 export function paletteOf(cfg: { palette?: string; style?: string } | undefined): string[] {
   const named = cfg?.palette && PALETTES[cfg.palette];
   if (named) return named;
-  if (cfg?.style === "apple") return PALETTES.system;
+  if (cfg?.style === "clear") return PALETTES.system;
   return cfg?.style === "contrast" ? PALETTES.colorblind : PERSON_PALETTE;
 }
 
@@ -561,7 +573,8 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
     const look = STYLES.includes(config.style as StyleName) ? config.style : "classic";
     if (look === "classic") this.removeAttribute("fbstyle");
     else this.setAttribute("fbstyle", look as string);
-    this._applyColors(config);
+    this._themeKey = ""; // a new config re-applies theme and colours
+    this._applyHaTheme();
     this.toggleAttribute("slim", config.slim_header === true);
     const evSize = Number(config.event_size);
     if (Number.isFinite(evSize) && evSize >= 8 && evSize <= 20) {
@@ -704,12 +717,14 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
     window.removeEventListener("pointerup", this._onDragUp);
   }
 
-  /** Colours chosen in the editor become the card's own theme variables. */
-  private _applyColors(config: FamilyBoardConfig): void {
+  /** Colours chosen in the editor, as the card's own theme variables. */
+  private _colorVars(config: FamilyBoardConfig): Record<string, string> {
     const hex = (v: unknown) =>
       typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v.trim()) ? v.trim() : undefined;
-    const set = (name: string, value?: string) =>
-      value ? this.style.setProperty(name, value) : this.style.removeProperty(name);
+    const out: Record<string, string> = {};
+    const set = (name: string, value?: string) => {
+      if (value) out[name] = value;
+    };
     const accent = hex(config.accent_color);
     set("--fb-accent", accent);
     set("--primary-color", accent);
@@ -733,6 +748,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
       "--divider-color",
       bg ? (dark ? "rgba(255, 255, 255, 0.14)" : "rgba(0, 0, 0, 0.12)") : undefined,
     );
+    return out;
   }
 
   private get _palette(): string[] {
@@ -783,32 +799,35 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
   private _themeKey = "";
   private _themeVars: string[] = [];
   /**
-   * `ha_theme`: give this card one of the installed Home Assistant themes,
-   * whatever the dashboard uses - its variables (and the light/dark mode
-   * part) go onto the card. Also mirrors HA's dark mode as [fbdark].
+   * The card's own colour variables, in one place:
+   * - `ha_theme`: one of the installed Home Assistant themes, whatever the
+   *   dashboard uses - its variables and its light or dark part;
+   * - on top, the colours picked in the editor (accent, now line, background).
+   * Only variables set here are ever removed again. Also mirrors HA's dark
+   * mode as [fbdark] for styles with a light and a dark face.
    */
   private _applyHaTheme(): void {
+    if (!this._config) return;
     const themes = (this.hass as any)?.themes;
     const dark = themes?.darkMode === true;
     this.toggleAttribute("fbdark", dark);
-    const name = this._config?.ha_theme;
-    const key = `${name ?? ""}|${dark}|${name ? JSON.stringify(themes?.themes?.[name] ?? null) : ""}`;
+    const name = this._config.ha_theme;
+    const theme = name ? themes?.themes?.[name] : undefined;
+    const key = `${name ?? ""}|${dark}|${theme ? JSON.stringify(theme) : ""}`;
     if (key === this._themeKey) return;
     this._themeKey = key;
-    for (const v of this._themeVars) this.style.removeProperty(v);
-    this._themeVars = [];
-    const theme = name ? themes?.themes?.[name] : undefined;
-    if (!theme) return;
-    const { modes, ...base } = theme as Record<string, unknown> & {
-      modes?: Record<string, Record<string, string>>;
-    };
-    const vars = { ...base, ...(modes?.[dark ? "dark" : "light"] ?? {}) };
-    for (const [k, v] of Object.entries(vars)) {
-      if (typeof v !== "string" && typeof v !== "number") continue;
-      const prop = `--${k}`;
-      this.style.setProperty(prop, String(v));
-      this._themeVars.push(prop);
+    const vars: Record<string, string> = {};
+    if (theme && typeof theme === "object") {
+      const { modes, ...base } = theme as Record<string, unknown> & {
+        modes?: Record<string, Record<string, unknown>>;
+      };
+      for (const [k, v] of Object.entries({ ...base, ...(modes?.[dark ? "dark" : "light"] ?? {}) }))
+        if (typeof v === "string" || typeof v === "number") vars[`--${k}`] = String(v);
     }
+    Object.assign(vars, this._colorVars(this._config));
+    for (const prop of this._themeVars) if (!(prop in vars)) this.style.removeProperty(prop);
+    for (const [prop, v] of Object.entries(vars)) this.style.setProperty(prop, v);
+    this._themeVars = Object.keys(vars);
   }
 
   protected willUpdate(changed: PropertyValues): void {
@@ -2141,7 +2160,13 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
           aria-hidden="true"
           style="background-image:url('${pic}');box-shadow:0 0 0 2px ${color}55"
         ></div>`
-      : html`<div class="avatar initials" aria-hidden="true" style="background:${color}">
+      : html`<div
+          class="avatar initials"
+          aria-hidden="true"
+          style="background:${color}${
+            this._config.style === "clear" ? `;color:${initialsInk(color)}` : ""
+          }"
+        >
           ${initials}
         </div>`;
   }
@@ -4733,10 +4758,10 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
       border-top: 3px solid var(--pc);
     }
 
-    /* Apple: the system look - grouped background, white inset panels,
-       SF type, soft tinted events, a translucent bar; light and dark
+    /* Clear: a calm system look - grouped background, white inset panels,
+       system type, soft tinted events, a translucent bar; light and dark
        follow Home Assistant's mode */
-    :host([fbstyle="apple"]) {
+    :host([fbstyle="clear"]) {
       --fb-scene-base: #f2f2f7;
       --card-background-color: #ffffff;
       --ha-card-background: #ffffff;
@@ -4745,9 +4770,10 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
       --primary-text-color: #000000;
       --secondary-text-color: #6c6c70;
       --divider-color: rgba(60, 60, 67, 0.16);
-      --primary-color: #0088ff;
+      /* the increased-contrast system blue: small blue text stays readable */
+      --primary-color: #1e6ef4;
       --text-primary-color: #ffffff;
-      --fb-accent: #0088ff;
+      --fb-accent: #1e6ef4;
       --fb-now-color: #ff383c;
       --fb-soft-text: #3a3a3c;
       --fb-hourline: rgba(60, 60, 67, 0.12);
@@ -4768,7 +4794,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
         -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Helvetica Neue",
         system-ui, sans-serif;
     }
-    :host([fbstyle="apple"][fbdark]) {
+    :host([fbstyle="clear"][fbdark]) {
       --fb-scene-base: #000000;
       --card-background-color: #1c1c1e;
       --ha-card-background: #1c1c1e;
@@ -4791,12 +4817,12 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
       --fb-seg-on: #636366;
       --fb-avatar-ring: 0 0 0 2px #1c1c1e;
     }
-    :host([fbstyle="apple"]) ha-card {
+    :host([fbstyle="clear"]) ha-card {
       border: none;
       border-radius: 22px;
       box-shadow: none;
     }
-    :host([fbstyle="apple"]) .top {
+    :host([fbstyle="clear"]) .top {
       position: sticky;
       top: 0;
       z-index: 8;
@@ -4806,24 +4832,24 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
       border-bottom: 0.5px solid var(--divider-color);
       padding: 14px 20px;
     }
-    :host([fbstyle="apple"]) .title {
+    :host([fbstyle="clear"]) .title {
       font-weight: 700;
       letter-spacing: -0.02em;
     }
     /* the view switch as a segmented control */
-    :host([fbstyle="apple"]) .switch {
+    :host([fbstyle="clear"]) .switch {
       background: var(--fb-seg);
       border-radius: 9px;
       padding: 2px;
       gap: 0;
     }
-    :host([fbstyle="apple"]) .switch button {
+    :host([fbstyle="clear"]) .switch button {
       border-radius: 7px;
       font-weight: 500;
       color: var(--primary-text-color);
       background: transparent;
     }
-    :host([fbstyle="apple"]) .switch button.on {
+    :host([fbstyle="clear"]) .switch button.on {
       background: var(--fb-seg-on);
       color: var(--primary-text-color);
       font-weight: 600;
@@ -4832,20 +4858,20 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
         0 3px 1px rgba(0, 0, 0, 0.04);
     }
     /* content on inset panels, like grouped lists */
-    :host([fbstyle="apple"]) :is(.board, .tlwrap, .weekwrap, .monthwrap, .agenda) {
+    :host([fbstyle="clear"]) :is(.board, .tlwrap, .weekwrap, .monthwrap, .agenda) {
       background: var(--fb-panel);
       border-radius: 14px;
       margin: 0 12px 12px;
     }
-    :host([fbstyle="apple"]) .focus {
+    :host([fbstyle="clear"]) .focus {
       padding: 10px 12px;
     }
-    :host([fbstyle="apple"]) .event,
-    :host([fbstyle="apple"]) .wchip {
+    :host([fbstyle="clear"]) .event,
+    :host([fbstyle="clear"]) .wchip {
       border-left: 3px solid var(--pc);
       font-weight: 600;
     }
-    :host([fbstyle="apple"]) :is(.pname, .nname) {
+    :host([fbstyle="clear"]) :is(.pname, .nname) {
       font-weight: 600;
       letter-spacing: -0.01em;
     }
@@ -7197,7 +7223,7 @@ if (!customElements.get("family-board-card")) {
 });
 
 console.info(
-  "%c FAMILY-BOARD-CARD %c v0.38.0 ",
+  "%c FAMILY-BOARD-CARD %c v0.39.0 ",
   "background:#5B8CFF;color:#fff;border-radius:3px 0 0 3px",
   "background:#222;color:#fff;border-radius:0 3px 3px 0",
 );
