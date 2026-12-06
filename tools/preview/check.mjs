@@ -571,6 +571,8 @@ const LOOKS = [
   ]),
   ["clear", "&style=clear", ["now", "day", "timeline", "week", "month", "agenda"]],
   ["ha_theme Sunset", "&theme=Sunset", ["day", "week"]],
+  // the classic look in the views the loop above does not cover
+  ["classic", "", ["now", "timeline", "month", "agenda"]],
 ];
 for (const [style, extra, views] of LOOKS) {
   for (const dark of [false, true]) {
@@ -589,7 +591,7 @@ for (const [style, extra, views] of LOOKS) {
         now: ".nrow",
         timeline: ".tlbar:not(.past)",
         month: ".mchip:not(.past)",
-        agenda: ".agenda-row:not(.past)",
+        agenda: ".agenda-row:not(.past), .agenda-date",
       }[view];
       const contrast = await axe(
         page,
