@@ -4684,6 +4684,14 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
          drops below a readable contrast there (2.8:1 in dark mode), so derive
          it from the primary text colour instead */
       --fb-soft-text: color-mix(in srgb, var(--primary-text-color, #212121) 85%, transparent);
+      /* small grey text (agenda times and places, weather chips): a step
+         towards the primary text, so it stays readable on tinted rows and
+         grey chips too (4.5:1) */
+      --fb-small-text: color-mix(
+        in srgb,
+        var(--secondary-text-color, #727272) 80%,
+        var(--primary-text-color, #212121)
+      );
       /* customization tokens — override via theme or card-mod */
       --fb-accent: var(--primary-color);
       --fb-now-color: var(--error-color, #ff5252);
@@ -6350,7 +6358,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
       border-bottom: 1px solid var(--divider-color);
     }
     .agenda-date.today {
-      color: var(--primary-color);
+      color: color-mix(in srgb, var(--fb-accent) 60%, var(--primary-text-color));
     }
     .agenda-row {
       display: flex;
@@ -6368,7 +6376,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
       min-width: 92px;
       white-space: nowrap;
       font-size: 12px;
-      color: var(--secondary-text-color);
+      color: var(--fb-small-text);
       font-variant-numeric: tabular-nums;
     }
     .agenda-bar {
@@ -6390,7 +6398,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
     }
     .agenda-meta {
       font-size: 11px;
-      color: var(--secondary-text-color);
+      color: var(--fb-small-text);
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -6834,7 +6842,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
       gap: 3px;
       font-size: 12px;
       font-weight: 600;
-      color: var(--secondary-text-color);
+      color: var(--fb-small-text);
       vertical-align: middle;
       font-variant-numeric: tabular-nums;
       background: var(--secondary-background-color);
@@ -6903,7 +6911,8 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
       flex: 0 0 auto;
       font-size: 11px;
       font-weight: 600;
-      color: var(--primary-color);
+      /* the accent alone is too light for small text (HA's blue: 2.4:1) */
+      color: color-mix(in srgb, var(--fb-accent) 60%, var(--primary-text-color));
       font-variant-numeric: tabular-nums;
       white-space: nowrap;
     }
@@ -7223,7 +7232,7 @@ if (!customElements.get("family-board-card")) {
 });
 
 console.info(
-  "%c FAMILY-BOARD-CARD %c v0.39.0 ",
+  "%c FAMILY-BOARD-CARD %c v0.39.1 ",
   "background:#5B8CFF;color:#fff;border-radius:3px 0 0 3px",
   "background:#222;color:#fff;border-radius:0 3px 3px 0",
 );
