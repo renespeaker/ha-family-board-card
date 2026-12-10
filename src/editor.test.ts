@@ -271,6 +271,39 @@ describe("phone and pin board settings", () => {
   });
 });
 
+describe("title flags", () => {
+  it("shows prefix lists as one text and drops emptied fields", async () => {
+    const { el, root } = await mountEditor({
+      persons: [
+        {
+          name: "René",
+          calendar: "calendar.family",
+          title_prefix: ["R:", "R/", "R+B"],
+          claim_prefix: "R",
+        },
+      ],
+    });
+    const form = root.querySelector(".person ha-form") as HTMLElement & {
+      data: Record<string, unknown>;
+      computeHelper: (s: { name: string }) => string | undefined;
+    };
+    expect(form.data.title_prefix).toBe("R:; R/; R+B");
+    expect(form.computeHelper({ name: "title_prefix" })).toContain("R:; R/; R+B");
+    const seen: Array<Record<string, any>> = [];
+    el.addEventListener("config-changed", (e) =>
+      seen.push((e as CustomEvent).detail.config as Record<string, any>),
+    );
+    form.dispatchEvent(
+      new CustomEvent("value-changed", {
+        detail: { value: { ...form.data, title_prefix: "R:; B+R", claim_prefix: "" } },
+      }),
+    );
+    const person = seen[seen.length - 1].persons[0];
+    expect(person.title_prefix).toBe("R:; B+R");
+    expect("claim_prefix" in person).toBe(false);
+  });
+});
+
 describe("look: style, palette and colours", () => {
   type Ed = HTMLElement & { setConfig(c: unknown): void; updateComplete: Promise<unknown> };
   const changes = (el: HTMLElement) => {

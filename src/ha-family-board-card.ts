@@ -29,8 +29,9 @@ import {
   buildRrule,
   RepeatFreq,
   liveToApiEvent,
-  afterPrefix,
-  claimFor,
+  afterAnyPrefix,
+  prefixList,
+  claimsFor,
 } from "./events";
 import {
   localize,
@@ -69,7 +70,7 @@ interface PersonConfig {
   name?: string;
   person?: string; // person.* entity -> avatar (entity_picture) + live status
   calendar?: string | string[];
-  title_prefix?: string; // literal, case-insensitive prefix followed by a word boundary
+  title_prefix?: string | string[]; // literal, case-insensitive prefixes ("R:; R+B"), each followed by a word boundary
   claim_prefix?: string | string[]; // take events with this title prefix from route_by_prefix calendars
   tasks?: string | string[]; // todo.* list(s) whose due items show on the board // calendar.* entity/entities -> events
   color?: string; // optional override; default falls back to a palette
@@ -1577,6 +1578,11 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
     const raws: RawEvent[] = [];
     const persons = this._config.persons;
     const routed = this._routedCals();
+    // on a shared (routed) calendar both fields hand events out: a person's
+    // title_prefix flags count as claims too, so "B: …" shows only for her
+    const claimers = persons.map((p) => ({
+      claim_prefix: [...prefixList(p.claim_prefix), ...prefixList(p.title_prefix)],
+    }));
     persons.forEach((p, idx) => {
       const color = personColor(p, idx, this._palette);
       const own = this._calsOf(p);
@@ -1590,18 +1596,20 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
           if (!raw) continue;
           let claimed = false;
           if (isRouted) {
-            const claim = claimFor(raw.summary, persons);
-            if (claim ? claim.idx !== idx : !own.includes(cal)) continue;
-            if (claim) {
+            // an event can belong to several people ("R+B: …"): each of them shows it
+            const claims = claimsFor(raw.summary, claimers);
+            const mine = claims.find((c) => c.idx === idx);
+            if (claims.length ? !mine : !own.includes(cal)) continue;
+            if (mine) {
               claimed = true;
-              if (meta.strip_prefix && claim.rest) raw.summary = claim.rest;
+              if (meta.strip_prefix && mine.rest) raw.summary = mine.rest;
             }
           }
           // title_prefix filters the person's own calendars; claimed events already matched
           if (
             !claimed &&
-            p.title_prefix?.trim() &&
-            afterPrefix(raw.summary, p.title_prefix) === null
+            prefixList(p.title_prefix).length &&
+            afterAnyPrefix(raw.summary, p.title_prefix) === null
           )
             continue;
           // optional per-calendar override: take the title from another
@@ -1624,7 +1632,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
       for (const ev of this._calData.get(cal) ?? []) {
         const raw = parseRawEvent(ev, -1, cal, this._calMeta(cal).color ?? "");
         // claimed by a person: shown in their column instead
-        if (raw && isRouted && claimFor(raw.summary, persons)) continue;
+        if (raw && isRouted && claimsFor(raw.summary, claimers).length) continue;
         if (raw && !this._hidden(raw.summary) && this._allowed(raw.summary)) {
           raw.summary = this._cleanTitle(raw.summary);
           family.push(raw);
@@ -7232,7 +7240,7 @@ if (!customElements.get("family-board-card")) {
 });
 
 console.info(
-  "%c FAMILY-BOARD-CARD %c v0.39.1 ",
+  "%c FAMILY-BOARD-CARD %c v0.40.0 ",
   "background:#5B8CFF;color:#fff;border-radius:3px 0 0 3px",
   "background:#222;color:#fff;border-radius:0 3px 3px 0",
 );

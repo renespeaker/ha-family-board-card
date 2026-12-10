@@ -593,7 +593,7 @@ describe("routing a shared calendar by claim_prefix", () => {
     expect(raw.find((r) => r.summary === "Ben - conference")?.calendar).toBe("calendar.family");
   });
 
-  it("drops the prefix with strip_prefix and gives a double match to the first person", async () => {
+  it("drops the prefix with strip_prefix and shows an event in every column that claims it", async () => {
     const twice = [
       { ...persons[0], claim_prefix: ["Ben", "Family"] },
       persons[1],
@@ -610,7 +610,58 @@ describe("routing a shared calendar by claim_prefix", () => {
     const [ben, mia, family] = cols(el);
     expect(ben).toEqual(["Gym", "conference"]);
     expect(mia).toEqual(["Dentist", "Piano", "Swim"]);
-    expect(family).toEqual(["Benno visit", "Dinner"]);
+    // the family column claims "Ben" too: the event shows in both
+    expect(family).toEqual(["Benno visit", "Dinner", "conference"]);
+  });
+
+  it("filters a shared calendar by several flags per person, joint events in both columns", async () => {
+    const shared = {
+      "calendar.family": [
+        at("R: Clara abholen", 7),
+        at("R/ Arzt", 8),
+        at("R+B: Einkaufen", 9),
+        at("B+R: Kino", 10),
+        at("B: Sport", 11),
+        at("Rita kommt", 12),
+        at("Dinner", 13),
+      ],
+    };
+    const { el } = await mount(
+      {
+        ...base,
+        persons: [
+          { name: "René", calendar: "calendar.family", title_prefix: "R:; R/; R+B; R/B; B+R" },
+          { name: "Bea", calendar: "calendar.family", title_prefix: ["B", "R+B"] },
+          { name: "Family", calendar: "calendar.other" },
+        ],
+      },
+      { calendars: shared },
+    );
+    const [rene, bea] = cols(el);
+    expect(rene).toEqual(["B+R: Kino", "R+B: Einkaufen", "R/ Arzt", "R: Clara abholen"]);
+    expect(bea).toEqual(["B+R: Kino", "B: Sport", "R+B: Einkaufen"]);
+  });
+
+  it("on a shared calendar, a person's title_prefix keeps her events out of every other column", async () => {
+    const shared = {
+      "calendar.family": [at("B: Sport", 9), at("R: Arzt", 10), at("Dinner", 11)],
+    };
+    const people = [
+      { name: "René", calendar: "calendar.ben", title_prefix: "R:" },
+      { name: "Becci", calendar: "calendar.mia", title_prefix: "B:" },
+      { name: "Family", calendar: "calendar.family" },
+    ];
+    const plain = await mount({ ...base, persons: people }, { calendars: shared });
+    // without the switch nothing is handed out: the family column keeps all
+    expect(cols(plain.el)[2]).toEqual(["B: Sport", "Dinner", "R: Arzt"]);
+    const { el } = await mount(
+      { ...base, persons: people, calendars: { "calendar.family": { route_by_prefix: true } } },
+      { calendars: shared },
+    );
+    const [rene, becci, family] = cols(el);
+    expect(becci).toEqual(["B: Sport"]);
+    expect(rene).toEqual(["R: Arzt"]);
+    expect(family).toEqual(["Dinner"]);
   });
 
   it("does not run title_prefix over claimed events", async () => {

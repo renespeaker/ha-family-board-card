@@ -7,7 +7,7 @@ import { langOf, localize } from "./localize";
 import { et } from "./editor-i18n";
 
 interface PersonConfig {
-  title_prefix?: string;
+  title_prefix?: string | string[];
   claim_prefix?: string | string[];
   name?: string;
   person?: string;
@@ -463,6 +463,8 @@ export class FamilyBoardCardEditor extends LitElement implements LovelaceCardEdi
     if (!value.driver) delete value.driver;
     if (!value.notify) delete value.notify;
     if (!value.eta) delete value.eta;
+    if (!value.title_prefix) delete value.title_prefix;
+    if (!value.claim_prefix) delete value.claim_prefix;
     // collapse a single-calendar array back to a string for tidy YAML
     if (Array.isArray(value.calendar)) {
       if (value.calendar.length === 0) delete value.calendar;
@@ -475,7 +477,14 @@ export class FamilyBoardCardEditor extends LitElement implements LovelaceCardEdi
   /** Normalize a person's calendar to an array for the multi-entity picker. */
   private _personData(p: PersonConfig): PersonConfig {
     const calendar = Array.isArray(p.calendar) ? p.calendar : p.calendar ? [p.calendar] : [];
-    return { ...p, calendar };
+    // prefix lists from YAML show as "R:; R+B" in the text field
+    const joined = (v?: string | string[]) => (Array.isArray(v) ? v.join("; ") : v);
+    return {
+      ...p,
+      calendar,
+      title_prefix: joined(p.title_prefix),
+      claim_prefix: joined(p.claim_prefix),
+    };
   }
 
   private _setPersonColor(idx: number, color?: string): void {
