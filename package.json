@@ -28,7 +28,7 @@
     "axe-core": "^4.14.1",
     "custom-card-helpers": "^2.2.1",
     "happy-dom": "^21.0.4",
-    "playwright-core": "^1.65.1",
+    "playwright-core": "^1.65.2",
     "prettier": "^3.10.1",
     "rollup": "^4.70.0",
     "tslib": "^2.9.1",
