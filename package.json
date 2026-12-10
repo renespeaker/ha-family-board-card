@@ -23,7 +23,7 @@
   "devDependencies": {
     "@mdi/js": "^7.4.47",
     "@rollup/plugin-node-resolve": "^16.0.3",
-    "@rollup/plugin-terser": "^1.0.2",
+    "@rollup/plugin-terser": "^1.1.0",
     "@rollup/plugin-typescript": "^12.3.1",
     "axe-core": "^4.14.1",
     "custom-card-helpers": "^2.2.1",
