@@ -157,7 +157,7 @@ persons:
 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
-| `persons` | list | – | 1–10 people with `name`, `person`, `calendar` (string **or list**), optionally `color`, `badges` (entities as chips), `hidden` (starts collapsed), `driver` (drives: rides get assigned to them) `title_prefix` (only events whose title starts with it – for one shared calendar, see below), `claim_prefix` (takes events with this title prefix from shared calendars, see below), `notify` (the phone: `mobile_app_…` or `auto`) and `eta` (travel-time sensor) |
+| `persons` | list | – | 1–10 people with `name`, `person`, `calendar` (string **or list**), optionally `color`, `badges` (entities as chips), `hidden` (starts collapsed), `driver` (drives: rides get assigned to them) `title_prefix` (only events whose title starts with it; several separated by `;` – for one shared calendar, see below), `claim_prefix` (takes events with this title prefix from shared calendars, see below), `notify` (the phone: `mobile_app_…` or `auto`) and `eta` (travel-time sensor) |
 | `persons[].tasks` | string/list | – | `todo.*` list(s) of this person; tasks due today and overdue ones appear as chips (day view + agenda). Without it the card queries no list at all |
 | `hide_empty_persons` | boolean | `false` | Week view: hide people without events in that week |
 | `week_dates` | boolean | `false` | Week view: show the date under the weekday (e.g. Mo / 26.11.) |
@@ -253,6 +253,11 @@ persons:
     title_prefix: Lea
 ```
 
+**Several flags:** separate them with `;` (or write a YAML list), e.g.
+`title_prefix: "R:; R/; R+B; R/B; B+R"`. An event counts when its title starts
+with any of them, so a joint event like `R+B: shopping` shows in both columns
+when both people list a matching flag.
+
 Filtering applies before display-title replacements and to every view, including
 live updates. It does not modify source events. Leave the prefix unset to show
 all events as before. New events must include the prefix to appear in that
@@ -288,7 +293,11 @@ calendars:
 - A claimed event shows only in that person's column – not in the column or the
   `family_calendars` band that lists the shared calendar. Events without a
   prefix stay where they are.
-- If two people match, the first one in `persons` wins.
+- If several people match (`R+B: shopping`), the event shows in each of their
+  columns.
+- On a calendar marked `route_by_prefix`, a person's `title_prefix` flags count
+  as well: with `title_prefix: "B:"` an event `B: …` shows only in that
+  person's column, never in the shared one.
 - The event still belongs to the shared calendar: colour, icon, label, editing
   and deleting refer to it.
 - Both switches are in the editor under the calendars.

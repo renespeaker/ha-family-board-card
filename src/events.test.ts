@@ -3,7 +3,8 @@ import { formatWeekRange } from "./localize";
 import type { RawEvent } from "./events";
 import {
   afterPrefix,
-  claimFor,
+  afterAnyPrefix,
+  claimsFor,
   prefixList,
   addDays,
   buildRrule,
@@ -673,7 +674,7 @@ describe("birthdayAge", () => {
   });
 });
 
-describe("afterPrefix / claimFor", () => {
+describe("afterPrefix / claimsFor", () => {
   it("matches case-insensitively at a word boundary and drops the separator", () => {
     expect(afterPrefix("Ben - conference", "ben")).toBe("conference");
     expect(afterPrefix("  BEN: dentist", "Ben")).toBe("dentist");
@@ -690,10 +691,26 @@ describe("afterPrefix / claimFor", () => {
     expect(prefixList(undefined)).toEqual([]);
   });
 
-  it("gives a title to the first person whose prefix matches", () => {
+  it("gives a title to every person whose prefix matches", () => {
     const persons = [{}, { claim_prefix: "Mia" }, { claim_prefix: ["Ben", "Mia"] }];
-    expect(claimFor("Mia: swim", persons)).toEqual({ idx: 1, rest: "swim" });
-    expect(claimFor("ben - gym", persons)).toEqual({ idx: 2, rest: "gym" });
-    expect(claimFor("Dinner", persons)).toBeNull();
+    expect(claimsFor("Mia: swim", persons)).toEqual([
+      { idx: 1, rest: "swim" },
+      { idx: 2, rest: "swim" },
+    ]);
+    expect(claimsFor("ben - gym", persons)).toEqual([{ idx: 2, rest: "gym" }]);
+    expect(claimsFor("Dinner", persons)).toEqual([]);
+  });
+
+  it("reads several flags separated by ; or , and tries the longest first", () => {
+    expect(prefixList("R:; R/; R+B; R/B; B+R")).toEqual(["R:", "R/", "R+B", "R/B", "B+R"]);
+    const flags = "R:; R/; R+B; R/B; B+R";
+    expect(afterAnyPrefix("R: Clara abholen", flags)).toBe("Clara abholen");
+    expect(afterAnyPrefix("R/ Arzt", flags)).toBe("Arzt");
+    expect(afterAnyPrefix("B+R: Kino", flags)).toBe("Kino");
+    // "R+B" is longer than a plain "R" and is taken whole
+    expect(afterAnyPrefix("R+B: Einkaufen", "R; R+B")).toBe("Einkaufen");
+    expect(afterAnyPrefix("B: Sport", flags)).toBeNull();
+    expect(afterAnyPrefix("Rita kommt", "R")).toBeNull();
+    expect(afterAnyPrefix("anything", undefined)).toBeNull();
   });
 });

@@ -586,25 +586,44 @@ export function afterPrefix(title: string, prefix: string): string | null {
   return rest.replace(/^[\s\-–—:|/,.]+/u, "");
 }
 
-/** `claim_prefix` as a list: a string may hold several, comma-separated. */
+/**
+ * `title_prefix` / `claim_prefix` as a list: a string may hold several,
+ * separated by ";" or "," ("R:; R/; R+B").
+ */
 export function prefixList(value: string | string[] | undefined): string[] {
-  const list = Array.isArray(value) ? value : typeof value === "string" ? value.split(",") : [];
+  const list = Array.isArray(value) ? value : typeof value === "string" ? value.split(/[;,]/) : [];
   return list.map((v) => String(v).trim()).filter(Boolean);
 }
 
 /**
- * Which person claims a title by prefix: the first one (in `persons` order)
- * with a matching `claim_prefix`, and the title without the prefix.
+ * The rest of `title` after the first of several prefixes that matches
+ * (see afterPrefix), or null when none does. The longest prefix is tried
+ * first, so "R+B" wins over "R" and the rest drops the whole flag.
  */
-export function claimFor(
+export function afterAnyPrefix(
   title: string,
-  persons: Array<{ claim_prefix?: string | string[] }>,
-): { idx: number; rest: string } | null {
-  for (let idx = 0; idx < persons.length; idx++) {
-    for (const prefix of prefixList(persons[idx].claim_prefix)) {
-      const rest = afterPrefix(title, prefix);
-      if (rest !== null) return { idx, rest };
-    }
+  prefixes: string | string[] | undefined,
+): string | null {
+  const list = prefixList(prefixes).sort((a, b) => b.length - a.length);
+  for (const prefix of list) {
+    const rest = afterPrefix(title, prefix);
+    if (rest !== null) return rest;
   }
   return null;
+}
+
+/**
+ * Every person who claims a title by prefix (in `persons` order), each with
+ * the title without the prefix: "R+B: shopping" can belong to two people.
+ */
+export function claimsFor(
+  title: string,
+  persons: Array<{ claim_prefix?: string | string[] }>,
+): Array<{ idx: number; rest: string }> {
+  const out: Array<{ idx: number; rest: string }> = [];
+  persons.forEach((p, idx) => {
+    const rest = afterAnyPrefix(title, p.claim_prefix);
+    if (rest !== null) out.push({ idx, rest });
+  });
+  return out;
 }

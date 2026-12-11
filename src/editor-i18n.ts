@@ -72,6 +72,10 @@ const EN: Dict = {
   l_hidden: "Hidden on start",
   l_driver: "Drives (pick-ups, drop-offs)",
   l_title_prefix: "Only events whose title starts with (optional)",
+  h_title_prefix:
+    'Several: separate with ";" – e.g. R:; R/; R+B. An event counts when its title starts with one of them.',
+  h_claim_prefix:
+    'Several: separate with ";" – e.g. R; B+R. An event for two people ("R+B: …") shows in both columns.',
   l_claim_prefix: "Also take events with this title prefix from shared calendars (optional)",
   l_ride_patterns: "Words for rides",
   l_private_patterns: "Private events",
@@ -295,6 +299,10 @@ const DE: Dict = {
   l_hidden: "Beim Start ausgeblendet",
   l_driver: "Fährt (Abholen, Bringen)",
   l_title_prefix: "Nur Termine mit diesem Titelanfang (optional)",
+  h_title_prefix:
+    "Mehrere: mit „;“ trennen – z. B. R:; R/; R+B. Ein Termin zählt, wenn sein Titel mit einem davon beginnt.",
+  h_claim_prefix:
+    "Mehrere: mit „;“ trennen – z. B. R; B+R. Ein Termin für zwei Personen („R+B: …“) erscheint in beiden Spalten.",
   l_claim_prefix:
     "Zusätzlich Termine mit diesem Titelanfang aus geteilten Kalendern holen (optional)",
   l_ride_patterns: "Wörter für Fahrten",
@@ -516,6 +524,10 @@ const NL: Dict = {
   l_hidden: "Verborgen bij opstarten",
   l_driver: "Rijdt (ophalen, wegbrengen)",
   l_title_prefix: "Alleen afspraken waarvan de titel begint met (optioneel)",
+  h_title_prefix:
+    'Meerdere: scheiden met ";" – bijv. R:; R/; R+B. Een afspraak telt als de titel met een ervan begint.',
+  h_claim_prefix:
+    'Meerdere: scheiden met ";" – bijv. R; B+R. Een afspraak voor twee personen ("R+B: …") staat in beide kolommen.',
   l_claim_prefix: "Ook afspraken met dit titelbegin uit gedeelde agenda's halen (optioneel)",
   l_ride_patterns: "Woorden voor ritten",
   l_private_patterns: "Privé-afspraken",
@@ -746,6 +758,10 @@ const FR: Dict = {
   l_hidden: "Masqué au démarrage",
   l_driver: "Conduit (chercher, déposer)",
   l_title_prefix: "Uniquement les événements dont le titre commence par (optionnel)",
+  h_title_prefix:
+    "Plusieurs : séparer par « ; » – ex. R:; R/; R+B. Un événement compte si son titre commence par l'un d'eux.",
+  h_claim_prefix:
+    "Plusieurs : séparer par « ; » – ex. R; B+R. Un événement pour deux personnes (« R+B: … ») apparaît dans les deux colonnes.",
   l_claim_prefix:
     "Prendre aussi les événements commençant ainsi dans les calendriers partagés (optionnel)",
   l_ride_patterns: "Mots pour les trajets",
@@ -982,6 +998,10 @@ const ES: Dict = {
   l_hidden: "Oculto al iniciar",
   l_driver: "Conduce (recogidas, llevadas)",
   l_title_prefix: "Solo eventos cuyo título empieza por (opcional)",
+  h_title_prefix:
+    "Varios: separar con «;» – p. ej., R:; R/; R+B. Un evento cuenta si su título empieza por uno de ellos.",
+  h_claim_prefix:
+    "Varios: separar con «;» – p. ej., R; B+R. Un evento para dos personas («R+B: …») aparece en ambas columnas.",
   l_claim_prefix:
     "Tomar también eventos con este inicio de título de calendarios compartidos (opcional)",
   l_ride_patterns: "Palabras para trayectos",
