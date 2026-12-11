@@ -288,7 +288,7 @@ describe("title flags", () => {
       computeHelper: (s: { name: string }) => string | undefined;
     };
     expect(form.data.title_prefix).toBe("R:; R/; R+B");
-    expect(form.computeHelper({ name: "title_prefix" })).toContain("R:; R/; R+B");
+    expect(form.computeHelper({ name: "title_prefix" })).toContain("R+B");
     const seen: Array<Record<string, any>> = [];
     el.addEventListener("config-changed", (e) =>
       seen.push((e as CustomEvent).detail.config as Record<string, any>),

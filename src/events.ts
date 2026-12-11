@@ -586,6 +586,49 @@ export function afterPrefix(title: string, prefix: string): string | null {
   return rest.replace(/^[\s\-–—:|/,.]+/u, "");
 }
 
+/** Separators between several people's flags: "R+B", "B/R", "R & B", "R, B", "R und B". */
+const FLAG_TOKEN = "[\\p{L}\\p{N}_.]{1,20}";
+// "+ / &" join without spaces ("B/R") or with a space on both sides ("R / B");
+// "R/ doctor" keeps "/" as the end of a single flag
+const FLAG_SEP = "[+/&]|\\s+[+/&]\\s+|\\s*,\\s*|\\s+(?:und|and|u\\.)\\s+";
+const FLAG_GROUP = new RegExp(
+  `^\\s*(${FLAG_TOKEN}(?:(?:${FLAG_SEP})${FLAG_TOKEN})+)(?:\\s*[:|–—-]\\s*|\\s+|$)`,
+  "iu",
+);
+
+/**
+ * Several people's flags at the start of a title ("R+B: shopping",
+ * "B/R - cinema", "R & B dinner"): the single flags and the rest of the
+ * title, or null when the title does not start with such a group.
+ */
+export function flagGroup(title: string): { flags: string[]; rest: string } | null {
+  const m = FLAG_GROUP.exec(title);
+  if (!m) return null;
+  const flags = m[1].split(new RegExp(FLAG_SEP, "iu")).map((f) => f.trim().toLocaleLowerCase());
+  return { flags, rest: title.slice(m[0].length).trim() };
+}
+
+/**
+ * The rest of `title` when it carries `flag` - as its prefix ("R: …"), or as
+ * one of several people's flags ("R+B: …", "B/R - …") - or null. A flag typed
+ * with its punctuation ("R:", "R/") counts the same as the bare one.
+ */
+export function afterFlag(title: string, flag: string): string | null {
+  const bare = flag
+    .trim()
+    .replace(/[\s:|/,.–—-]+$/u, "")
+    .toLocaleLowerCase();
+  const group = flagGroup(title);
+  if (group && bare && group.flags.includes(bare)) return group.rest;
+  const exact = afterPrefix(title, flag);
+  if (exact !== null || !bare) return exact;
+  // "R:" typed, "R/ …" written: the bare flag counts when a flag ending follows
+  const t = title.trimStart();
+  const head = t.slice(0, bare.length).toLocaleLowerCase();
+  const tail = t.slice(bare.length);
+  return head === bare && /^\s*(?:[:|/]|\s[–—-]\s)/u.test(tail) ? afterPrefix(title, bare) : null;
+}
+
 /**
  * `title_prefix` / `claim_prefix` as a list: a string may hold several,
  * separated by ";" or "," ("R:; R/; R+B").
@@ -606,7 +649,7 @@ export function afterAnyPrefix(
 ): string | null {
   const list = prefixList(prefixes).sort((a, b) => b.length - a.length);
   for (const prefix of list) {
-    const rest = afterPrefix(title, prefix);
+    const rest = afterFlag(title, prefix);
     if (rest !== null) return rest;
   }
   return null;

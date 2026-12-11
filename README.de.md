@@ -157,7 +157,7 @@ persons:
 
 | Option          | Typ     | Default | Beschreibung |
 |-----------------|---------|---------|--------------|
-| `persons`       | Liste   | –       | 1–10 Personen mit `name`, `person`, `calendar` (String **oder Liste**), optional `color`, `badges` (Entitäten als Chips), `hidden` (startet eingeklappt), `driver` (fährt: Fahrten werden ihr zugeordnet) `title_prefix` (nur Termine, deren Titel damit beginnt; mehrere mit `;` getrennt – für einen gemeinsamen Kalender, siehe unten), `claim_prefix` (holt Termine mit diesem Titelanfang aus geteilten Kalendern, siehe unten), `notify` (das Handy: `mobile_app_…` oder `auto`) und `eta` (Fahrzeit-Sensor) |
+| `persons`       | Liste   | –       | 1–10 Personen mit `name`, `person`, `calendar` (String **oder Liste**), optional `color`, `badges` (Entitäten als Chips), `hidden` (startet eingeklappt), `driver` (fährt: Fahrten werden ihr zugeordnet) `title_prefix` (nur Termine, deren Titel damit beginnt oder es in einem gemeinsamen Kürzel wie `R+B` nennt; mehrere mit `;` getrennt – siehe unten), `claim_prefix` (holt Termine mit diesem Titelanfang aus geteilten Kalendern, siehe unten), `notify` (das Handy: `mobile_app_…` oder `auto`) und `eta` (Fahrzeit-Sensor) |
 | `persons[].tasks` | String/Liste | – | `todo.*`-Liste(n) dieser Person; heute fällige und überfällige Aufgaben erscheinen als Chips (Tagesansicht + Agenda). Ohne Angabe fragt die Karte keine Liste ab |
 | `hide_empty_persons` | boolean | `false` | Wochenansicht: Personen ohne Termine in der Woche ausblenden |
 | `week_dates` | boolean | `false` | Wochenansicht: Datum unter dem Wochentag zeigen (z. B. Mo / 26.11.) |
@@ -255,10 +255,11 @@ persons:
     title_prefix: Lea
 ```
 
-**Mehrere Kürzel:** mit `;` trennen (oder als YAML-Liste schreiben), z. B.
-`title_prefix: "R:; R/; R+B; R/B; B+R"`. Ein Termin zählt, wenn sein Titel mit
-einem davon beginnt – ein gemeinsamer Termin wie `R+B: Einkaufen` erscheint so
-in beiden Spalten, wenn beide Personen ein passendes Kürzel haben.
+**Kurze Kürzel und gemeinsame Termine:** Ein Kürzel pro Person reicht, z. B.
+`title_prefix: R` und `title_prefix: B`. Die Karte liest den Titelanfang:
+`R: …`, `R/ …` und `R - …` gehören zu R, gemeinsame Kürzel wie `R+B: …`,
+`B/R: …`, `R & B - …`, `R, B: …` oder `R und B: …` erscheinen in der Spalte jeder
+genannten Person. Mehrere Kürzel pro Person (z. B. Schreibweisen) mit `;` trennen.
 
 Der Filter greift vor den Titel-Ersetzungen und in jeder Ansicht, auch bei
 Live-Updates. Die Termine im Kalender bleiben unverändert. Ohne Präfix zeigt
@@ -295,8 +296,8 @@ calendars:
 - Ein geholter Termin erscheint nur in der Spalte der Person – nicht in der
   Spalte oder im `family_calendars`-Band, das den gemeinsamen Kalender zeigt.
   Termine ohne Präfix bleiben, wo sie sind.
-- Passen mehrere Personen (`R+B: Einkaufen`), erscheint der Termin in jeder
-  ihrer Spalten.
+- Gemeinsame Kürzel (`R+B: Einkaufen`, `B/R: …`) zeigen den Termin in der
+  Spalte jeder genannten Person.
 - Bei einem Kalender mit `route_by_prefix` zählen auch die `title_prefix`-Kürzel
   einer Person: Mit `title_prefix: "B:"` steht ein Termin `B: …` nur in ihrer
   Spalte, nie in der gemeinsamen.

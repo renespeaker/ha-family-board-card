@@ -642,6 +642,36 @@ describe("routing a shared calendar by claim_prefix", () => {
     expect(bea).toEqual(["B+R: Kino", "B: Sport", "R+B: Einkaufen"]);
   });
 
+  it("needs only one flag per person: combined flags reach everyone named", async () => {
+    const shared = {
+      "calendar.family": [
+        at("R: Clara abholen", 7),
+        at("B/R: Kino", 8),
+        at("R & B - Einkaufen", 9),
+        at("B: Sport", 10),
+        at("Rita kommt", 11),
+        at("Dinner", 12),
+      ],
+    };
+    const people = [
+      { name: "René", calendar: "calendar.ben", title_prefix: "R" },
+      { name: "Becci", calendar: "calendar.mia", title_prefix: "B:" },
+      { name: "Family", calendar: "calendar.family" },
+    ];
+    const { el } = await mount(
+      {
+        ...base,
+        persons: people,
+        calendars: { "calendar.family": { route_by_prefix: true, strip_prefix: true } },
+      },
+      { calendars: shared },
+    );
+    const [rene, becci, family] = cols(el);
+    expect(rene).toEqual(["Clara abholen", "Einkaufen", "Kino"]);
+    expect(becci).toEqual(["Einkaufen", "Kino", "Sport"]);
+    expect(family).toEqual(["Dinner", "Rita kommt"]);
+  });
+
   it("on a shared calendar, a person's title_prefix keeps her events out of every other column", async () => {
     const shared = {
       "calendar.family": [at("B: Sport", 9), at("R: Arzt", 10), at("Dinner", 11)],
