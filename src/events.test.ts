@@ -4,6 +4,8 @@ import type { RawEvent } from "./events";
 import {
   afterPrefix,
   afterAnyPrefix,
+  afterFlag,
+  flagGroup,
   claimsFor,
   prefixList,
   addDays,
@@ -699,6 +701,68 @@ describe("afterPrefix / claimsFor", () => {
     ]);
     expect(claimsFor("ben - gym", persons)).toEqual([{ idx: 2, rest: "gym" }]);
     expect(claimsFor("Dinner", persons)).toEqual([]);
+  });
+
+  it("splits several people's flags at the start of a title", () => {
+    expect(flagGroup("R+B: Einkaufen")).toEqual({ flags: ["r", "b"], rest: "Einkaufen" });
+    expect(flagGroup("B/R - Kino")).toEqual({ flags: ["b", "r"], rest: "Kino" });
+    expect(flagGroup("R & B Essen")).toEqual({ flags: ["r", "b"], rest: "Essen" });
+    expect(flagGroup("R / B: Arzt")).toEqual({ flags: ["r", "b"], rest: "Arzt" });
+    expect(flagGroup("Lea, Noah: Kino")).toEqual({ flags: ["lea", "noah"], rest: "Kino" });
+    expect(flagGroup("René und Becci: Urlaub")).toEqual({
+      flags: ["rene", "becci"],
+      rest: "Urlaub",
+    });
+    // one flag, or "/" ending a single flag, is no group
+    expect(flagGroup("R: Clara / Elisa abholen")).toBeNull();
+    expect(flagGroup("R/ Arzt")).toBeNull();
+    expect(flagGroup("Dinner")).toBeNull();
+  });
+
+  it("works for the ways families write flags, in every language of the card", () => {
+    // brackets in front or at the end
+    expect(flagGroup("[R] Zahnarzt")).toEqual({ flags: ["r"], rest: "Zahnarzt" });
+    expect(flagGroup("(R+B): Einkaufen")).toEqual({ flags: ["r", "b"], rest: "Einkaufen" });
+    expect(flagGroup("Clara abholen (R)")).toEqual({ flags: ["r"], rest: "Clara abholen" });
+    expect(flagGroup("Kino [B/R]")).toEqual({ flags: ["b", "r"], rest: "Kino" });
+    // "and" in the card's languages
+    for (const and of ["und", "and", "en", "et", "y"])
+      expect(flagGroup(`Ana ${and} Tom: Kino`)?.flags).toEqual(["ana", "tom"]);
+    // names with hyphen or apostrophe, emoji as flags
+    expect(flagGroup("Anna-Lena+Tom: Kino")?.flags).toEqual(["anna-lena", "tom"]);
+    expect(flagGroup("O'Brien & Mia - Zoo")?.flags).toEqual(["o'brien", "mia"]);
+    expect(flagGroup("👩+👨: Elternabend")?.flags).toEqual(["👩", "👨"]);
+    // a bracket that is part of the text is not a flag on its own
+    expect(flagGroup("(Clara)")).toEqual({ flags: ["clara"], rest: "" });
+    expect(flagGroup("Arzt (Dr. Weber, Raum 3)")).toBeNull();
+    // a comma or "and" in a plain sentence is no flag group: it needs ":" or " - "
+    expect(flagGroup("Mia, bitte Oma anrufen")).toBeNull();
+    expect(flagGroup("Juan y María van al cine")).toBeNull();
+    expect(flagGroup("Mia, Tom - Kino")?.flags).toEqual(["mia", "tom"]);
+    expect(flagGroup("R & B Essen")?.flags).toEqual(["r", "b"]);
+  });
+
+  it("ignores case and accents", () => {
+    expect(afterFlag("René: Arzt", "rene")).toBe("Arzt");
+    expect(afterFlag("Rene: Arzt", "René")).toBe("Arzt");
+    expect(afterFlag("ZOË & Tom: Kino", "zoe")).toBe("Kino");
+    expect(afterFlag("Kino (René)", "Rene")).toBe("Kino");
+  });
+
+  it("finds a person's bare flag alone or in a group, typed with or without punctuation", () => {
+    for (const flag of ["R", "R:", "r/"]) {
+      expect(afterFlag("R: Clara abholen", flag)).toBe("Clara abholen");
+      expect(afterFlag("R/ Arzt", flag)).toBe("Arzt");
+      expect(afterFlag("B+R: Kino", flag)).toBe("Kino");
+      expect(afterFlag("R & B - Essen", flag)).toBe("Essen");
+    }
+    expect(afterFlag("B: Sport", "R")).toBeNull();
+    expect(afterFlag("Rita kommt", "R")).toBeNull();
+    expect(afterFlag("RB: Termin", "R")).toBeNull();
+    // a typed "R:" does not catch words that merely start with R
+    expect(afterFlag("R-Klasse Elternabend", "R:")).toBeNull();
+    expect(afterFlag("R - Elternabend", "R:")).toBe("Elternabend");
+    expect(afterFlag("Lea, Noah: Kino", "Noah")).toBe("Kino");
   });
 
   it("reads several flags separated by ; or , and tries the longest first", () => {

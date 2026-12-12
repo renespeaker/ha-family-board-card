@@ -642,6 +642,82 @@ describe("routing a shared calendar by claim_prefix", () => {
     expect(bea).toEqual(["B+R: Kino", "B: Sport", "R+B: Einkaufen"]);
   });
 
+  it("on a shared calendar, names work as flags with no setup", async () => {
+    const shared = {
+      "calendar.family": [
+        at("René: Zahnarzt", 7),
+        at("Kino (Becci)", 8),
+        at("Rene + Becci: Einkaufen", 9),
+        at("Renovierung planen", 10),
+        at("Dinner", 11),
+      ],
+    };
+    const people = [
+      { name: "René", calendar: "calendar.ben" },
+      { name: "Becci", calendar: "calendar.mia" },
+      { name: "Familie", calendar: "calendar.family" },
+    ];
+    const plain = await mount({ ...base, persons: people }, { calendars: shared });
+    expect(cols(plain.el)[2]).toHaveLength(5); // without the switch nothing moves
+    const { el } = await mount(
+      { ...base, persons: people, calendars: { "calendar.family": { route_by_prefix: true } } },
+      { calendars: shared },
+    );
+    const [rene, becci, family] = cols(el);
+    expect(rene).toEqual(["Rene + Becci: Einkaufen", "René: Zahnarzt"]);
+    expect(becci).toEqual(["Kino (Becci)", "Rene + Becci: Einkaufen"]);
+    expect(family).toEqual(["Dinner", "Renovierung planen"]);
+  });
+
+  it("lets a shared calendar switch names off as flags", async () => {
+    const shared = { "calendar.family": [at("René: Zahnarzt", 7), at("R: Arzt", 8)] };
+    const people = [
+      { name: "René", calendar: "calendar.ben", claim_prefix: "R" },
+      { name: "Familie", calendar: "calendar.family" },
+    ];
+    const { el } = await mount(
+      {
+        ...base,
+        persons: people,
+        calendars: { "calendar.family": { route_by_prefix: true, name_flags: false } },
+      },
+      { calendars: shared },
+    );
+    const [rene, family] = cols(el);
+    expect(rene).toEqual(["R: Arzt"]);
+    expect(family).toEqual(["René: Zahnarzt"]);
+  });
+
+  it("needs only one flag per person: combined flags reach everyone named", async () => {
+    const shared = {
+      "calendar.family": [
+        at("R: Clara abholen", 7),
+        at("B/R: Kino", 8),
+        at("R & B - Einkaufen", 9),
+        at("B: Sport", 10),
+        at("Rita kommt", 11),
+        at("Dinner", 12),
+      ],
+    };
+    const people = [
+      { name: "René", calendar: "calendar.ben", title_prefix: "R" },
+      { name: "Becci", calendar: "calendar.mia", title_prefix: "B:" },
+      { name: "Family", calendar: "calendar.family" },
+    ];
+    const { el } = await mount(
+      {
+        ...base,
+        persons: people,
+        calendars: { "calendar.family": { route_by_prefix: true, strip_prefix: true } },
+      },
+      { calendars: shared },
+    );
+    const [rene, becci, family] = cols(el);
+    expect(rene).toEqual(["Clara abholen", "Einkaufen", "Kino"]);
+    expect(becci).toEqual(["Einkaufen", "Kino", "Sport"]);
+    expect(family).toEqual(["Dinner", "Rita kommt"]);
+  });
+
   it("on a shared calendar, a person's title_prefix keeps her events out of every other column", async () => {
     const shared = {
       "calendar.family": [at("B: Sport", 9), at("R: Arzt", 10), at("Dinner", 11)],
@@ -689,6 +765,177 @@ describe("routing a shared calendar by claim_prefix", () => {
     const band = (el as unknown as { _family: Raw[] })._family.map((r) => r.summary).sort();
     expect(band).toEqual(["Benno visit", "Dinner"]);
     expect(cols(el)[0]).toEqual(["Ben - conference", "Gym"]);
+  });
+});
+
+describe("flags in the event dialog", () => {
+  type Card = HTMLElement & {
+    _openCreate(idx: number, day: number, startMin?: number): void;
+    _openEvent(e: { ref: unknown }): void;
+    _raw: Array<{ summary: string; personIdx: number }>;
+    _dialog?: { summary: string };
+    updateComplete: Promise<unknown>;
+  };
+  const ev = (summary: string) => ({
+    uid: summary,
+    summary,
+    start: { dateTime: "2026-09-11T15:00:00" },
+    end: { dateTime: "2026-09-11T16:00:00" },
+  });
+
+  async function create(
+    persons: FamilyBoardConfig["persons"],
+    calendars: Partial<FamilyBoardConfig>,
+    title: string,
+  ) {
+    const m = await mount(
+      { persons, view: "day", views: ["day"], start_hour: 7, end_hour: 20, ...calendars },
+      {
+        calendars: { "calendar.family": [], "calendar.anna": [] },
+        writable: ["calendar.family", "calendar.anna"],
+      },
+    );
+    const el = m.el as unknown as Card;
+    el._openCreate(0, 4, 16 * 60);
+    await el.updateComplete;
+    const input = m.root.querySelector(".dialog input[type=text]") as HTMLInputElement;
+    input.value = title;
+    input.dispatchEvent(new Event("input"));
+    await el.updateComplete;
+    (m.root.querySelector(".dialog button.primary") as HTMLButtonElement).click();
+    await vi.advanceTimersByTimeAsync(0);
+    const call = m.wsCalls.find((c) => c.type === "calendar/event/create") as {
+      event: Record<string, string>;
+    };
+    return call.event.summary;
+  }
+
+  it("puts the person's flag in front of a new event that needs it to show in the column", async () => {
+    const becci = { name: "Becci", calendar: "calendar.family", title_prefix: "B:" };
+    expect(await create([becci], {}, "Sport")).toBe("B: Sport");
+    expect(await create([{ ...becci, title_prefix: "B" }], {}, "Sport")).toBe("B: Sport");
+    // already flagged, also as a joint flag: left alone
+    expect(await create([becci], {}, "B+R: Kino")).toBe("B+R: Kino");
+    // no flag filter on the column: nothing added
+    expect(await create([{ name: "Anna", calendar: "calendar.anna" }], {}, "Sport")).toBe("Sport");
+    // the shared calendar's own column keeps unflagged events: no "Familie:" in front
+    expect(
+      await create(
+        [{ name: "Familie", calendar: "calendar.family" }],
+        { calendars: { "calendar.family": { route_by_prefix: true } } },
+        "Grillen",
+      ),
+    ).toBe("Grillen");
+  });
+
+  it("edits the real title, not the shortened or cleaned-up one", async () => {
+    const m = await mount(
+      {
+        persons: [
+          { name: "Ben", calendar: "calendar.ben", claim_prefix: "Ben" },
+          { name: "Familie", calendar: "calendar.family" },
+        ],
+        view: "day",
+        views: ["day"],
+        start_hour: 7,
+        end_hour: 20,
+        calendars: { "calendar.family": { route_by_prefix: true, strip_prefix: true } },
+        replace_patterns: ["Konferenz => Tagung"],
+      },
+      { calendars: { "calendar.ben": [], "calendar.family": [ev("Ben - Konferenz")] } },
+    );
+    const el = m.el as unknown as Card;
+    const raw = el._raw.find((r) => r.personIdx === 0)!;
+    expect(raw.summary).toBe("Tagung"); // shortened and cleaned up on the board
+    el._openEvent({ ref: raw });
+    await el.updateComplete;
+    expect(el._dialog?.summary).toBe("Ben - Konferenz");
+  });
+});
+
+describe("search (show_search)", () => {
+  const ev = (summary: string, h: number, extra: Record<string, string> = {}) => ({
+    uid: summary,
+    summary,
+    start: { dateTime: `2026-09-11T${String(h).padStart(2, "0")}:00:00` },
+    end: { dateTime: `2026-09-11T${String(h + 1).padStart(2, "0")}:00:00` },
+    ...extra,
+  });
+  const calendars = {
+    "calendar.anna": [
+      ev("René: Zahnarzt", 8),
+      ev("Einkaufen", 9, { location: "Markthalle" }),
+      ev("Treffen", 10, { description: "Unterlagen zum Zahnarzt mitbringen" }),
+      ev("Geheim", 11, { description: "Zahnarzt #privat" }),
+    ],
+    "calendar.ben": [ev("Fußball", 12)],
+  };
+  const persons = [
+    { name: "Anna", calendar: "calendar.anna" },
+    { name: "Ben", calendar: "calendar.ben" },
+  ];
+  const base: Partial<FamilyBoardConfig> = {
+    persons,
+    view: "agenda",
+    views: ["agenda"],
+    show_search: true,
+    private_patterns: ["#privat"],
+  };
+  type Card = HTMLElement & { updateComplete: Promise<unknown> };
+  const type = async (root: ShadowRoot, el: HTMLElement, text: string) => {
+    const input = root.querySelector(".searchbar input") as HTMLInputElement;
+    input.value = text;
+    input.dispatchEvent(new Event("input"));
+    await (el as Card).updateComplete;
+  };
+
+  it("adds a search button only when asked", async () => {
+    const off = await mount({ ...base, show_search: false }, { calendars });
+    expect(off.root.querySelector(".searchbtn")).toBeNull();
+    const on = await mount(base, { calendars });
+    expect(on.root.querySelector(".searchbtn")?.getAttribute("aria-label")).toBe("Suchen");
+  });
+
+  it("finds words in title, place, notes and person, ignoring case and accents", async () => {
+    const { el, root, texts } = await mount(base, { calendars });
+    (root.querySelector(".searchbtn") as HTMLButtonElement).click();
+    await (el as Card).updateComplete;
+    await type(root, el, "zahnarzt");
+    // title and notes match; the private event never does
+    expect(texts(".agenda-row").join(" | ")).toContain("Zahnarzt");
+    expect(texts(".agenda-row")).toHaveLength(2);
+    expect(root.querySelector(".searchcount")?.textContent).toContain("2 Treffer");
+    await type(root, el, "markthalle");
+    expect(texts(".agenda-row")).toHaveLength(1);
+    await type(root, el, "rene zahn");
+    expect(texts(".agenda-row")).toHaveLength(1);
+    await type(root, el, "ben");
+    expect(texts(".agenda-row").join(" ")).toContain("Fußball");
+    await type(root, el, "geheim");
+    expect(texts(".agenda-row")).toHaveLength(0);
+    expect(root.querySelector(".searchcount")?.textContent).toContain("Nichts gefunden");
+  });
+
+  it("hides the status bar while searching, so nobody looks free by mistake", async () => {
+    const { el, root } = await mount({ ...base, show_focus: true }, { calendars });
+    expect(root.querySelector(".focus")).not.toBeNull();
+    (root.querySelector(".searchbtn") as HTMLButtonElement).click();
+    await (el as Card).updateComplete;
+    await type(root, el, "fußball");
+    expect(root.querySelector(".focus")).toBeNull();
+  });
+
+  it("brings everything back with Escape", async () => {
+    const { el, root, texts } = await mount(base, { calendars });
+    (root.querySelector(".searchbtn") as HTMLButtonElement).click();
+    await (el as Card).updateComplete;
+    await type(root, el, "fußball");
+    expect(texts(".agenda-row")).toHaveLength(1);
+    const input = root.querySelector(".searchbar input") as HTMLInputElement;
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    await (el as Card).updateComplete;
+    expect(root.querySelector(".searchbar")).toBeNull();
+    expect(texts(".agenda-row")).toHaveLength(5);
   });
 });
 
@@ -2276,6 +2523,31 @@ describe("companion app: pin board, status, pings, wall messages, ride push", ()
       { calendars: { "calendar.ben": [] }, stateObjs: msg("Ben: alt", "2026-09-11T06:00:00") },
     );
     expect(old.root.querySelector(".wallmsg")).toBeNull();
+  });
+
+  it("still reminds the driver while a search hides the ride on the board", async () => {
+    const persons = [
+      { name: "Ben", calendar: "calendar.ben", driver: true, notify: "mobile_app_ben" },
+      { name: "Mia", calendar: "calendar.mia" },
+    ];
+    const { el, serviceCalls } = await mount(
+      { persons, ride_push: 15, show_search: true, ...now },
+      {
+        calendars: {
+          "calendar.ben": [],
+          "calendar.mia": [ev("Ben: Mia abholen", "10:30", "11:00")],
+        },
+        services: { notify: { mobile_app_ben: {} } },
+      },
+    );
+    // pretend nothing was sent yet, and someone left "zahnarzt" in the search
+    localStorage.removeItem("fb-ride-push");
+    serviceCalls.length = 0;
+    const card = el as unknown as { _search: string; _rebuild(): void; _raw: unknown[] };
+    card._search = "zahnarzt";
+    card._rebuild();
+    expect(card._raw).toHaveLength(0); // hidden on the board
+    expect(serviceCalls.find((c) => c.domain === "notify")?.service).toBe("mobile_app_ben");
   });
 
   it("reminds the driver before a ride and takes it back when they leave", async () => {

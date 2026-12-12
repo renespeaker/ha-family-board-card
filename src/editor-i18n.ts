@@ -48,6 +48,8 @@ const EN: Dict = {
   l_auto_icons: "Auto icons by keyword",
   l_icon_patterns: "Custom icon rules",
   l_show_focus: "“Now / next” bar",
+  l_show_search: "Search button (show only events matching a text)",
+  h_show_search: "Searches title, place, notes and person in the period shown.",
   l_show_alerts: "Day check (double bookings, gaps, nobody home)",
   l_gap_min: "Flag a gap from (min., 0 = off)",
   l_late_warning: "Warn when still at home (min. before, 0 = off)",
@@ -71,12 +73,12 @@ const EN: Dict = {
   l_badges: "Badges (e.g. battery, sensors)",
   l_hidden: "Hidden on start",
   l_driver: "Drives (pick-ups, drop-offs)",
-  l_title_prefix: "Only events whose title starts with (optional)",
+  l_title_prefix: "Only events with this flag (filters all of this person's calendars)",
   h_title_prefix:
-    'Several: separate with ";" – e.g. R:; R/; R+B. An event counts when its title starts with one of them.',
+    'One flag per person is enough, e.g. R. Recognised: "R: …", "R+B: …", "B/R - …", "[R] …", "… (R)"; case and accents don\'t matter. Several: separate with ";".',
   h_claim_prefix:
-    'Several: separate with ";" – e.g. R; B+R. An event for two people ("R+B: …") shows in both columns.',
-  l_claim_prefix: "Also take events with this title prefix from shared calendars (optional)",
+    'One flag per person is enough, e.g. R. Joint flags ("R+B: …") show in every named column. On a calendar marked shared, the person\'s name counts too.',
+  l_claim_prefix: "Flag for shared calendars (recommended)",
   l_ride_patterns: "Words for rides",
   l_private_patterns: "Private events",
   l_birthday_age: "Birthdays with age",
@@ -187,6 +189,7 @@ const EN: Dict = {
   cal_private: "Private – show only “Private” and the time",
   cal_route: "Shared – hand events titled “Name …” to that person (claim prefix)",
   cal_strip: "Drop the name from the title there",
+  cal_names: "People's names count as flags too",
   person_n: "Person",
   cal_hint_1:
     "Colors apply with “Color by: calendar”, labels in the event dialog. Icon = mdi icon in front of the title. “Title from field” uses e.g.",
@@ -275,6 +278,8 @@ const DE: Dict = {
   l_auto_icons: "Auto-Symbole nach Stichwort",
   l_icon_patterns: "Eigene Symbol-Regeln",
   l_show_focus: "„Jetzt / als Nächstes“-Leiste",
+  l_show_search: "Suchknopf (nur Termine mit einem Text zeigen)",
+  h_show_search: "Durchsucht Titel, Ort, Notizen und Person im angezeigten Zeitraum.",
   l_show_alerts: "Tages-Check (Doppelbuchung, Lücken, niemand zuhause)",
   l_gap_min: "Lücke melden ab (Min., 0 = aus)",
   l_late_warning: "Warnen, wenn noch zuhause (Min. vorher, 0 = aus)",
@@ -298,13 +303,12 @@ const DE: Dict = {
   l_badges: "Badges (z. B. Akku, Sensoren)",
   l_hidden: "Beim Start ausgeblendet",
   l_driver: "Fährt (Abholen, Bringen)",
-  l_title_prefix: "Nur Termine mit diesem Titelanfang (optional)",
+  l_title_prefix: "Nur Termine mit diesem Kürzel (filtert alle Kalender der Person)",
   h_title_prefix:
-    "Mehrere: mit „;“ trennen – z. B. R:; R/; R+B. Ein Termin zählt, wenn sein Titel mit einem davon beginnt.",
+    "Ein Kürzel pro Person reicht, z. B. R. Erkannt wird „R: …“, „R+B: …“, „B/R - …“, „[R] …“, „… (R)“; Groß-/Kleinschreibung und Akzente egal. Mehrere: mit „;“ trennen.",
   h_claim_prefix:
-    "Mehrere: mit „;“ trennen – z. B. R; B+R. Ein Termin für zwei Personen („R+B: …“) erscheint in beiden Spalten.",
-  l_claim_prefix:
-    "Zusätzlich Termine mit diesem Titelanfang aus geteilten Kalendern holen (optional)",
+    "Ein Kürzel pro Person reicht, z. B. R. Gemeinsame („R+B: …“) erscheinen in jeder genannten Spalte. Bei einem geteilten Kalender zählt auch der Name der Person.",
+  l_claim_prefix: "Kürzel für geteilte Kalender (empfohlen)",
   l_ride_patterns: "Wörter für Fahrten",
   l_private_patterns: "Private Termine",
   l_birthday_age: "Geburtstage mit Alter",
@@ -411,6 +415,7 @@ const DE: Dict = {
   cal_private: "Privat – nur „Privat“ und die Uhrzeit zeigen",
   cal_route: "Geteilt – Termine „Name …“ an diese Person geben (Titelanfang holen)",
   cal_strip: "Den Namen dort aus dem Titel entfernen",
+  cal_names: "Namen der Personen zählen auch als Kürzel",
   person_n: "Person",
   cal_hint_1:
     "Farben wirken bei „Einfärben nach: Kalender“, Labels im Termin-Dialog. Symbol = mdi-Icon vor dem Titel. „Titel aus Feld“ nutzt z. B.",
@@ -500,6 +505,8 @@ const NL: Dict = {
   l_auto_icons: "Automatische iconen op trefwoord",
   l_icon_patterns: "Eigen icoonregels",
   l_show_focus: "“Nu / straks”-balk",
+  l_show_search: "Zoekknop (alleen afspraken met een tekst tonen)",
+  h_show_search: "Doorzoekt titel, plaats, notities en persoon in de getoonde periode.",
   l_show_alerts: "Dagcheck (dubbele boekingen, gaten, niemand thuis)",
   l_gap_min: "Meld een gat vanaf (min., 0 = uit)",
   l_late_warning: "Waarschuw als nog thuis (min. vooraf, 0 = uit)",
@@ -523,12 +530,12 @@ const NL: Dict = {
   l_badges: "Badges (bijv. batterij, sensoren)",
   l_hidden: "Verborgen bij opstarten",
   l_driver: "Rijdt (ophalen, wegbrengen)",
-  l_title_prefix: "Alleen afspraken waarvan de titel begint met (optioneel)",
+  l_title_prefix: "Alleen afspraken met deze afkorting (filtert alle agenda's van deze persoon)",
   h_title_prefix:
-    'Meerdere: scheiden met ";" – bijv. R:; R/; R+B. Een afspraak telt als de titel met een ervan begint.',
+    'Eén afkorting per persoon is genoeg, bijv. R. Herkend: "R: …", "R+B: …", "B/R - …", "[R] …", "… (R)"; hoofdletters en accenten maken niet uit. Meerdere: scheiden met ";".',
   h_claim_prefix:
-    'Meerdere: scheiden met ";" – bijv. R; B+R. Een afspraak voor twee personen ("R+B: …") staat in beide kolommen.',
-  l_claim_prefix: "Ook afspraken met dit titelbegin uit gedeelde agenda's halen (optioneel)",
+    'Eén afkorting per persoon is genoeg, bijv. R. Gezamenlijke ("R+B: …") staan in elke genoemde kolom. Bij een gedeelde agenda telt ook de naam van de persoon.',
+  l_claim_prefix: "Afkorting voor gedeelde agenda's (aanbevolen)",
   l_ride_patterns: "Woorden voor ritten",
   l_private_patterns: "Privé-afspraken",
   l_birthday_age: "Verjaardagen met leeftijd",
@@ -644,6 +651,7 @@ const NL: Dict = {
   cal_private: "Privé – toon alleen “Privé” en de tijd",
   cal_route: "Gedeeld – afspraken “Naam …” naar die persoon sturen (titelbegin ophalen)",
   cal_strip: "De naam daar uit de titel weglaten",
+  cal_names: "Namen van personen tellen ook als afkorting",
   person_n: "Persoon",
   cal_hint_1:
     "Kleuren werken bij “Kleuren op basis van: agenda”, labels in het afspraakvenster. Icoon = mdi-icoon vóór de titel. “Titel uit veld” gebruikt bijv.",
@@ -734,6 +742,9 @@ const FR: Dict = {
   l_auto_icons: "Icônes auto par mot-clé",
   l_icon_patterns: "Règles d'icônes personnalisées",
   l_show_focus: "Barre « En cours / à suivre »",
+  l_show_search: "Bouton de recherche (afficher seulement les événements contenant un texte)",
+  h_show_search:
+    "Cherche dans le titre, le lieu, les notes et la personne sur la période affichée.",
   l_show_alerts: "Bilan du jour (doublons, creux, personne à la maison)",
   l_gap_min: "Signaler un creux dès (min, 0 = désactivé)",
   l_late_warning: "Avertir si encore à la maison (min avant, 0 = désactivé)",
@@ -757,13 +768,13 @@ const FR: Dict = {
   l_badges: "Badges (ex. batterie, capteurs)",
   l_hidden: "Masqué au démarrage",
   l_driver: "Conduit (chercher, déposer)",
-  l_title_prefix: "Uniquement les événements dont le titre commence par (optionnel)",
+  l_title_prefix:
+    "Uniquement les événements avec cette abréviation (filtre tous les calendriers de la personne)",
   h_title_prefix:
-    "Plusieurs : séparer par « ; » – ex. R:; R/; R+B. Un événement compte si son titre commence par l'un d'eux.",
+    "Une abréviation par personne suffit, ex. R. Reconnu : « R: … », « R+B: … », « B/R - … », « [R] … », « … (R) » ; majuscules et accents sans importance. Plusieurs : séparer par « ; ».",
   h_claim_prefix:
-    "Plusieurs : séparer par « ; » – ex. R; B+R. Un événement pour deux personnes (« R+B: … ») apparaît dans les deux colonnes.",
-  l_claim_prefix:
-    "Prendre aussi les événements commençant ainsi dans les calendriers partagés (optionnel)",
+    "Une abréviation par personne suffit, ex. R. Les communes (« R+B: … ») apparaissent dans chaque colonne nommée. Sur un calendrier partagé, le nom de la personne compte aussi.",
+  l_claim_prefix: "Abréviation pour les calendriers partagés (recommandé)",
   l_ride_patterns: "Mots pour les trajets",
   l_private_patterns: "Événements privés",
   l_birthday_age: "Anniversaires avec âge",
@@ -882,6 +893,7 @@ const FR: Dict = {
   cal_private: "Privé – afficher uniquement « Privé » et l'heure",
   cal_route: "Partagé – envoyer les événements « Nom … » à cette personne (préfixe à récupérer)",
   cal_strip: "Retirer le nom du titre dans sa colonne",
+  cal_names: "Les prénoms comptent aussi comme abréviations",
   person_n: "Personne",
   cal_hint_1:
     "Les couleurs s'appliquent avec « Colorer par : calendrier », les libellés dans la boîte de dialogue. Icône = icône mdi devant le titre. « Titre depuis le champ » utilise ex.",
@@ -974,6 +986,8 @@ const ES: Dict = {
   l_auto_icons: "Iconos automáticos por palabra clave",
   l_icon_patterns: "Reglas de iconos personalizadas",
   l_show_focus: "Barra «Ahora / próximo»",
+  l_show_search: "Botón de búsqueda (mostrar solo eventos con un texto)",
+  h_show_search: "Busca en título, lugar, notas y persona en el periodo mostrado.",
   l_show_alerts: "Revisión del día (dobles reservas, huecos, nadie en casa)",
   l_gap_min: "Marcar un hueco desde (min, 0 = desactivado)",
   l_late_warning: "Avisar si sigue en casa (min antes, 0 = desactivado)",
@@ -997,13 +1011,12 @@ const ES: Dict = {
   l_badges: "Insignias (p. ej., batería, sensores)",
   l_hidden: "Oculto al iniciar",
   l_driver: "Conduce (recogidas, llevadas)",
-  l_title_prefix: "Solo eventos cuyo título empieza por (opcional)",
+  l_title_prefix: "Solo eventos con esta abreviatura (filtra todos los calendarios de la persona)",
   h_title_prefix:
-    "Varios: separar con «;» – p. ej., R:; R/; R+B. Un evento cuenta si su título empieza por uno de ellos.",
+    "Basta una abreviatura por persona, p. ej., R. Se reconoce «R: …», «R+B: …», «B/R - …», «[R] …», «… (R)»; mayúsculas y acentos dan igual. Varias: separar con «;».",
   h_claim_prefix:
-    "Varios: separar con «;» – p. ej., R; B+R. Un evento para dos personas («R+B: …») aparece en ambas columnas.",
-  l_claim_prefix:
-    "Tomar también eventos con este inicio de título de calendarios compartidos (opcional)",
+    "Basta una abreviatura por persona, p. ej., R. Las conjuntas («R+B: …») aparecen en cada columna nombrada. En un calendario compartido también cuenta el nombre de la persona.",
+  l_claim_prefix: "Abreviatura para calendarios compartidos (recomendado)",
   l_ride_patterns: "Palabras para trayectos",
   l_private_patterns: "Eventos privados",
   l_birthday_age: "Cumpleaños con edad",
@@ -1120,6 +1133,7 @@ const ES: Dict = {
   cal_private: "Privado – mostrar solo «Privado» y la hora",
   cal_route: "Compartido – enviar eventos «Nombre …» a esa persona (prefijo a recoger)",
   cal_strip: "Quitar el nombre del título allí",
+  cal_names: "Los nombres de las personas también cuentan como abreviatura",
   person_n: "Persona",
   cal_hint_1:
     "Los colores se aplican con «Colorear por: calendario», las etiquetas en el diálogo del evento. Icono = icono mdi delante del título. «Título desde campo» usa p. ej.",

@@ -7,6 +7,11 @@
 type Dict = Record<string, string>;
 
 const EN: Dict = {
+  search: "Search",
+  search_ph: "Search events …",
+  search_close: "Close search",
+  search_hits: "{n} found",
+  search_none: "Nothing found in this period",
   board_title: "Family board",
   day: "Day",
   week: "Week",
@@ -99,6 +104,11 @@ const EN: Dict = {
 };
 
 const DE: Dict = {
+  search: "Suchen",
+  search_ph: "Termine durchsuchen …",
+  search_close: "Suche schließen",
+  search_hits: "{n} Treffer",
+  search_none: "Nichts gefunden in diesem Zeitraum",
   board_title: "Familienplan",
   day: "Tag",
   week: "Woche",
@@ -191,6 +201,11 @@ const DE: Dict = {
 };
 
 const NL: Dict = {
+  search: "Zoeken",
+  search_ph: "Afspraken doorzoeken …",
+  search_close: "Zoeken sluiten",
+  search_hits: "{n} gevonden",
+  search_none: "Niets gevonden in deze periode",
   board_title: "Gezinsbord",
   day: "Dag",
   week: "Week",
@@ -283,6 +298,11 @@ const NL: Dict = {
 };
 
 const FR: Dict = {
+  search: "Rechercher",
+  search_ph: "Rechercher des événements …",
+  search_close: "Fermer la recherche",
+  search_hits: "{n} trouvé(s)",
+  search_none: "Rien trouvé sur cette période",
   board_title: "Tableau familial",
   day: "Jour",
   week: "Semaine",
@@ -375,6 +395,11 @@ const FR: Dict = {
 };
 
 const ES: Dict = {
+  search: "Buscar",
+  search_ph: "Buscar eventos …",
+  search_close: "Cerrar búsqueda",
+  search_hits: "{n} encontrados",
+  search_none: "Nada encontrado en este periodo",
   board_title: "Panel familiar",
   day: "Día",
   week: "Semana",

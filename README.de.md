@@ -80,6 +80,7 @@ Ein Familienkalender bzw. „Wer ist wann wo"-Board für [Home Assistant](https:
 - **Ansichten wählbar** – im Editor festlegen, welche Umschalter (Jetzt/Tag/Zeitstrahl/Woche/Monat/Agenda) erscheinen.
 - **Wochen-Navigation** – vor/zurück blättern, ein Klick auf den Datumsbereich springt zurück zu „heute". Mit `swipe: true` blättert auf Touchscreens auch Wischen: einen Tag in Tagesansicht und Zeitstrahl, eine Woche in Woche und Agenda, einen Monat in der Monatsansicht. Wo das Board selbst seitlich scrollt (ein breiter Zeitstrahl auf dem Handy), gewinnt das Scrollen.
 - **Theme-aware** – übernimmt Farben und Schrift des aktiven Dashboard-Themes (nutzt durchgehend HA-CSS-Variablen).
+- **Suche** – `show_search: true` bringt einen 🔍-Knopf: Ein Wort eintippen, und das Board zeigt nur Termine, die es enthalten – im Titel, Ort, in den Notizen oder im Namen der Person, ohne Rücksicht auf Groß-/Kleinschreibung und Akzente; mehrere Wörter müssen alle passen. Statuszeile und Warnungen treten beim Suchen zurück, Erinnerungen laufen weiter, private Termine werden nie gefunden.
 - **Fertige Designs** – `style: planner | blueprint | aurora | concrete | night | contrast | clear` macht aus dem Board ein komplettes Design: eine gezeichnete Szene dahinter (Notizbuchseite mit Punktraster, Architekten-Bauplan, Farbwolken hinter Milchglas, Beton mit Holz-Kopfzeile, Sternenhimmel), eigene Farben, Schrift und Termin-Karten. `clear` („Klar“) ist ein ruhiges System-Design – grauer Grund, eingesetzte Flächen, durchscheinende Kopfzeile und Segment-Schalter für die Ansichten – in Hell und Dunkel nach dem Modus von Home Assistant. Es werden keine Fotos geladen – alles ist in wenigen Kilobyte gezeichnet. `palette` wählt die Personenfarben (`pastel`, `vivid`, `earth`, `colorblind`, `system`), `ha_theme` gibt der Karte ein beliebiges installiertes Home-Assistant-Theme (unabhängig vom Dashboard), `accent_color`, `now_color` und `background_color` setzen einzelne Farben; Text bleibt auf jedem Hintergrund lesbar. Alles lässt sich im Editor über Kacheln auswählen.
 - **Konfigurierbar** – Zeitraster 15/30/60 min, Tagesfenster, Wochenende ein/aus, Einfärben nach Person oder Ort, Auto-Aktualisierung.
 - **Drag & Drop** – in der Tagesansicht Termine per Ziehen verschieben (Uhrzeit) und am unteren Rand die Dauer ändern; rastet aufs Zeitraster und schreibt direkt in den Kalender zurück – **nur** bei schreibbaren Kalendern, Einzeltermine (keine Serien).
@@ -157,7 +158,7 @@ persons:
 
 | Option          | Typ     | Default | Beschreibung |
 |-----------------|---------|---------|--------------|
-| `persons`       | Liste   | –       | 1–10 Personen mit `name`, `person`, `calendar` (String **oder Liste**), optional `color`, `badges` (Entitäten als Chips), `hidden` (startet eingeklappt), `driver` (fährt: Fahrten werden ihr zugeordnet) `title_prefix` (nur Termine, deren Titel damit beginnt; mehrere mit `;` getrennt – für einen gemeinsamen Kalender, siehe unten), `claim_prefix` (holt Termine mit diesem Titelanfang aus geteilten Kalendern, siehe unten), `notify` (das Handy: `mobile_app_…` oder `auto`) und `eta` (Fahrzeit-Sensor) |
+| `persons`       | Liste   | –       | 1–10 Personen mit `name`, `person`, `calendar` (String **oder Liste**), optional `color`, `badges` (Entitäten als Chips), `hidden` (startet eingeklappt), `driver` (fährt: Fahrten werden ihr zugeordnet) `title_prefix` (nur Termine, deren Titel damit beginnt oder es in einem gemeinsamen Kürzel wie `R+B` nennt; mehrere mit `;` getrennt – siehe unten), `claim_prefix` (holt Termine mit diesem Titelanfang aus geteilten Kalendern, siehe unten), `notify` (das Handy: `mobile_app_…` oder `auto`) und `eta` (Fahrzeit-Sensor) |
 | `persons[].tasks` | String/Liste | – | `todo.*`-Liste(n) dieser Person; heute fällige und überfällige Aufgaben erscheinen als Chips (Tagesansicht + Agenda). Ohne Angabe fragt die Karte keine Liste ab |
 | `hide_empty_persons` | boolean | `false` | Wochenansicht: Personen ohne Termine in der Woche ausblenden |
 | `week_dates` | boolean | `false` | Wochenansicht: Datum unter dem Wochentag zeigen (z. B. Mo / 26.11.) |
@@ -171,6 +172,7 @@ persons:
 | `ride_push` | Zahl | `0` | Minuten vor einer Fahrt, in denen der Fahrer eine Nachricht bekommt (braucht `driver` und `notify`) |
 | `gap_min`       | number  | `60`    | Ab wie vielen Minuten eine Lücke zwischen zwei Terminen einer Person gemeldet wird (0 = aus) |
 | `show_focus`    | boolean | `false` | „Jetzt / als Nächstes"-Leiste pro Person über den Ansichten |
+| `show_search` | boolean | `false` | Suchknopf: zeigt nur Termine, deren Titel, Ort, Notizen oder Person den Text enthalten (im angezeigten Zeitraum) |
 | `drag_drop`     | boolean | `true`  | Termine in der Tagesansicht per Ziehen verschieben / in der Dauer ändern (nur schreibbare Einzeltermine) |
 | `auto_icons`    | boolean | `false` | Emoji je Termin nach Stichwort automatisch voranstellen |
 | `icon_patterns` | Liste   | –       | Eigene Symbol-Regeln, z. B. `["Oma => 👵"]` |
@@ -190,7 +192,7 @@ persons:
 | `replace_patterns` | Liste | –      | Titel aufräumen: `"Suchtext => Ersatz"` (ohne `=>` wird der Text entfernt) |
 | `hide_past`     | boolean | `false` | Agenda: Tage vor heute überspringen, die Liste beginnt bei heute (in zurückgeblätterten Wochen weiterhin vollständig) |
 | `filter_duplicates` | boolean | `false` | Identische Termine (Titel+Zeit) pro Person und in der Agenda nur einmal zeigen |
-| `calendars`     | Map     | –       | Pro Kalender `color`, `label`, `icon` (mdi), `title_field`, `private: true` (alle Termine nur als „Privat“), `route_by_prefix: true` (gibt Termine an die Person, deren `claim_prefix` passt) und `strip_prefix: true` – alles im Editor pflegbar |
+| `calendars`     | Map     | –       | Pro Kalender `color`, `label`, `icon` (mdi), `title_field`, `private: true` (alle Termine nur als „Privat“), `route_by_prefix: true` (gibt Termine an die Personen, deren Kürzel oder Name sie tragen), `strip_prefix: true` und `name_flags: false` – alles im Editor pflegbar |
 | `compact`       | boolean | `false` | Kompakte Darstellung: kleinere Schriften und engere Abstände |
 | `style` | Text | `classic` | Fertiges Design: `classic` (dein HA-Theme), `planner`, `blueprint`, `aurora`, `concrete`, `night`, `contrast`, `clear` (Hell und Dunkel folgen Home Assistant) |
 | `palette` | Text | `default` | Personenfarben: `default`, `pastel`, `vivid`, `earth`, `colorblind`, `system` (der Stil `contrast` nimmt `colorblind`, `clear` nimmt `system`, wenn nichts gesetzt ist) |
@@ -255,15 +257,30 @@ persons:
     title_prefix: Lea
 ```
 
-**Mehrere Kürzel:** mit `;` trennen (oder als YAML-Liste schreiben), z. B.
-`title_prefix: "R:; R/; R+B; R/B; B+R"`. Ein Termin zählt, wenn sein Titel mit
-einem davon beginnt – ein gemeinsamer Termin wie `R+B: Einkaufen` erscheint so
-in beiden Spalten, wenn beide Personen ein passendes Kürzel haben.
+**Kurze Kürzel und gemeinsame Termine:** Ein Kürzel pro Person reicht, z. B.
+`title_prefix: R` und `title_prefix: B`. Die Karte erkennt die üblichen
+Schreibweisen – Groß-/Kleinschreibung und Akzente sind egal (`rene` findet `René`):
+
+| Titel | gehört zu |
+|---|---|
+| `R: …`, `R/ …`, `R - …`, `[R] …`, `… (R)` | R |
+| `R+B: …`, `B/R - …`, `R & B …`, `R, B: …`, `(R+B) …`, `… [B/R]` | R und B |
+| `R und B: …` (auch `and`, `en`, `et`, `y`) | R und B |
+
+Ein Kürzel ist ein Wort (auch Namen wie `Anna-Lena` oder `O'Brien`) oder ein
+Emoji. Mehrere Kürzel pro Person (z. B. Schreibweisen) mit `;` trennen. Komma
+und „und“ verbinden Kürzel nur vor `:` oder ` - ` (`Mia, Tom: Kino`) – ein Satz
+wie `Mia, bitte Oma anrufen` bleibt ein normaler Titel.
+
+Hinweis: `title_prefix` filtert **alle** Kalender der Person. Für einen
+gemeinsamen Kalender neben persönlichen besser `claim_prefix` nehmen (siehe unten).
 
 Der Filter greift vor den Titel-Ersetzungen und in jeder Ansicht, auch bei
 Live-Updates. Die Termine im Kalender bleiben unverändert. Ohne Präfix zeigt
-die Spalte wie bisher alle Termine. Neue Termine brauchen das Präfix, um in der
-Spalte der Person zu erscheinen. Familien-Kalender sind nicht betroffen.
+die Spalte wie bisher alle Termine. Ein neuer Termin in der Spalte der Person
+bekommt das Kürzel automatisch vorangestellt (`Sport` → `B: Sport`), damit er
+dort erscheint; der Termin-Dialog bearbeitet immer den echten Titel aus dem
+Kalender, nicht den gekürzten. Familien-Kalender sind nicht betroffen.
 
 ## Eigene Kalender plus ein gemeinsamer
 
@@ -295,8 +312,13 @@ calendars:
 - Ein geholter Termin erscheint nur in der Spalte der Person – nicht in der
   Spalte oder im `family_calendars`-Band, das den gemeinsamen Kalender zeigt.
   Termine ohne Präfix bleiben, wo sie sind.
-- Passen mehrere Personen (`R+B: Einkaufen`), erscheint der Termin in jeder
-  ihrer Spalten.
+- Gemeinsame Kürzel (`R+B: Einkaufen`, `B/R: …`) zeigen den Termin in der
+  Spalte jeder genannten Person.
+- Auf so einem Kalender zählt außerdem der **Name** jeder Person als Kürzel,
+  ganz ohne Einrichtung: `René: Zahnarzt`, `Kino (Becci)` oder
+  `René + Becci: Einkaufen` landen richtig, sobald der Kalender markiert ist.
+  Abschalten lässt sich das (z. B. für eine Person `Max` und Termine wie
+  `Max. 3 Personen`) mit `name_flags: false` am Kalender.
 - Bei einem Kalender mit `route_by_prefix` zählen auch die `title_prefix`-Kürzel
   einer Person: Mit `title_prefix: "B:"` steht ein Termin `B: …` nur in ihrer
   Spalte, nie in der gemeinsamen.

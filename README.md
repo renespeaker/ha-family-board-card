@@ -80,6 +80,7 @@ A family calendar — a “who is where, when” board — for [Home Assistant](
 - **Pick your views** – choose in the editor which switchers (now/day/timeline/week/month/agenda) appear.
 - **Week navigation** – page back and forth, a click on the date range jumps back to “today”. With `swipe: true`, a swipe on a touch screen pages too: a day in the day view and timeline, a week in the week view and agenda, a month in the month view. Where the board itself scrolls sideways (a wide timeline on a phone), scrolling wins.
 - **Theme-aware** – picks up the colors and fonts of the active dashboard theme (uses HA CSS variables throughout).
+- **Search** – `show_search: true` adds a 🔍 button: type a word and the board shows only events that contain it – in the title, place, notes or the person's name, case and accents ignored, several words all have to match. The status bar and warnings step aside while searching, reminders keep running, private events are never found.
 - **Ready-made designs** – `style: planner | blueprint | aurora | concrete | night | contrast | clear` turns the board into a complete design: a drawn scene behind it (a dotted notebook page, an architect's blueprint, colour clouds behind frosted glass, concrete with a wooden header, a starry sky), its own colours, type and event cards. `clear` is a calm system look – grouped background, inset panels, a translucent header and a segmented view switch – in light and dark, following Home Assistant's mode. No photos are loaded – everything is drawn in a few kilobytes. `palette` picks the person colours (`pastel`, `vivid`, `earth`, `colorblind`, `system`), `ha_theme` gives the card any installed Home Assistant theme (independent of the dashboard), and `accent_color`, `now_color` and `background_color` set single colours; text stays readable on any background. All of it is picked from tiles in the editor.
 - **Configurable** – 15/30/60 min grid, day window, weekend on/off, color by person or location, auto refresh.
 - **Drag & drop** – in the day view, drag events to move them (time) and drag the bottom edge to change the duration; snaps to the time grid and writes straight back to the calendar – **only** for writable calendars and single events (no series).
@@ -157,7 +158,7 @@ persons:
 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
-| `persons` | list | – | 1–10 people with `name`, `person`, `calendar` (string **or list**), optionally `color`, `badges` (entities as chips), `hidden` (starts collapsed), `driver` (drives: rides get assigned to them) `title_prefix` (only events whose title starts with it; several separated by `;` – for one shared calendar, see below), `claim_prefix` (takes events with this title prefix from shared calendars, see below), `notify` (the phone: `mobile_app_…` or `auto`) and `eta` (travel-time sensor) |
+| `persons` | list | – | 1–10 people with `name`, `person`, `calendar` (string **or list**), optionally `color`, `badges` (entities as chips), `hidden` (starts collapsed), `driver` (drives: rides get assigned to them) `title_prefix` (only events whose title starts with it or names it in a joint flag like `R+B`; several separated by `;` – see below), `claim_prefix` (takes events with this title prefix from shared calendars, see below), `notify` (the phone: `mobile_app_…` or `auto`) and `eta` (travel-time sensor) |
 | `persons[].tasks` | string/list | – | `todo.*` list(s) of this person; tasks due today and overdue ones appear as chips (day view + agenda). Without it the card queries no list at all |
 | `hide_empty_persons` | boolean | `false` | Week view: hide people without events in that week |
 | `week_dates` | boolean | `false` | Week view: show the date under the weekday (e.g. Mo / 26.11.) |
@@ -171,6 +172,7 @@ persons:
 | `ride_push` | number | `0` | Minutes before a ride to send the driver a push (needs `driver` and `notify`) |
 | `gap_min` | number | `60` | How many minutes a gap between two of a person's events must reach to be flagged (0 = off) |
 | `show_focus` | boolean | `false` | “Now / next” bar per person above the views |
+| `show_search` | boolean | `false` | A search button: shows only events whose title, place, notes or person contain the text (in the period shown) |
 | `drag_drop` | boolean | `true` | Move / resize events in the day view by dragging (writable single events only) |
 | `auto_icons` | boolean | `false` | Prepend an emoji per event based on keywords |
 | `icon_patterns` | list | – | Custom icon rules, e.g. `["Grandma => 👵"]` |
@@ -190,7 +192,7 @@ persons:
 | `replace_patterns` | list | – | Clean up titles: `"search => replacement"` (without `=>` the text is removed) |
 | `hide_past` | boolean | `false` | Agenda: skip the days before today so the list starts at today (a week you paged back to still shows everything) |
 | `filter_duplicates` | boolean | `false` | Show identical events (title + time) only once per person and in the agenda |
-| `calendars` | map | – | Per calendar `color`, `label`, `icon` (mdi), `title_field`, `private: true` (every event shows only “Private”), `route_by_prefix: true` (hands events to the person whose `claim_prefix` matches) and `strip_prefix: true` – all editable in the editor |
+| `calendars` | map | – | Per calendar `color`, `label`, `icon` (mdi), `title_field`, `private: true` (every event shows only “Private”), `route_by_prefix: true` (hands events to the people whose flag or name they carry), `strip_prefix: true` and `name_flags: false` – all editable in the editor |
 | `compact` | boolean | `false` | Compact layout: smaller fonts and tighter spacing |
 | `style` | string | `classic` | Ready-made design: `classic` (your HA theme), `planner`, `blueprint`, `aurora`, `concrete`, `night`, `contrast`, `clear` (light and dark follow Home Assistant) |
 | `palette` | string | `default` | Person colours: `default`, `pastel`, `vivid`, `earth`, `colorblind`, `system` (the `contrast` style uses `colorblind`, `clear` uses `system` unless set) |
@@ -253,15 +255,30 @@ persons:
     title_prefix: Lea
 ```
 
-**Several flags:** separate them with `;` (or write a YAML list), e.g.
-`title_prefix: "R:; R/; R+B; R/B; B+R"`. An event counts when its title starts
-with any of them, so a joint event like `R+B: shopping` shows in both columns
-when both people list a matching flag.
+**Short flags and joint events:** one flag per person is enough, e.g.
+`title_prefix: R` and `title_prefix: B`. The card recognises the usual ways of
+writing them – case and accents don't matter (`rene` finds `René`):
+
+| Title | Belongs to |
+|---|---|
+| `R: …`, `R/ …`, `R - …`, `[R] …`, `… (R)` | R |
+| `R+B: …`, `B/R - …`, `R & B …`, `R, B: …`, `(R+B) …`, `… [B/R]` | R and B |
+| `R and B: …` (also `und`, `en`, `et`, `y`) | R and B |
+
+A flag is a word (names like `Anna-Lena` or `O'Brien` included) or an emoji.
+Several flags per person (e.g. spellings) are separated with `;`. A comma or
+“and” only joins flags before `:` or ` - ` (`Mia, Tom: cinema`), so a sentence
+like `Mia, please call grandma` stays an ordinary title.
+
+Note: `title_prefix` filters **all** of the person's calendars. For a shared
+calendar next to personal ones, use `claim_prefix` (see below) instead.
 
 Filtering applies before display-title replacements and to every view, including
 live updates. It does not modify source events. Leave the prefix unset to show
-all events as before. New events must include the prefix to appear in that
-person's column. Family calendars remain unaffected.
+all events as before. A new event made in that person's column gets the flag
+put in front automatically (`Sport` → `B: Sport`), so it shows up there; the
+event dialog always edits the real title from the calendar, not the shortened
+one. Family calendars remain unaffected.
 
 ## Own calendars plus a shared one
 
@@ -293,8 +310,13 @@ calendars:
 - A claimed event shows only in that person's column – not in the column or the
   `family_calendars` band that lists the shared calendar. Events without a
   prefix stay where they are.
-- If several people match (`R+B: shopping`), the event shows in each of their
-  columns.
+- Joint flags (`R+B: shopping`, `B/R: …`) show the event in each named
+  person's column.
+- On such a calendar every person's **name** counts as a flag too, with no
+  setup: `René: dentist`, `Cinema (Becci)` or `René + Becci: shopping` go to
+  the right columns as soon as the calendar is marked. To turn that off (e.g.
+  for a person called `Max` and events like `Max. 3 people`), set
+  `name_flags: false` on the calendar.
 - On a calendar marked `route_by_prefix`, a person's `title_prefix` flags count
   as well: with `title_prefix: "B:"` an event `B: …` shows only in that
   person's column, never in the shared one.
