@@ -617,7 +617,7 @@ describe("routing a shared calendar by claim_prefix", () => {
   it("filters a shared calendar by several flags per person, joint events in both columns", async () => {
     const shared = {
       "calendar.family": [
-        at("R: Clara abholen", 7),
+        at("R: Paket abholen", 7),
         at("R/ Arzt", 8),
         at("R+B: Einkaufen", 9),
         at("B+R: Kino", 10),
@@ -630,31 +630,31 @@ describe("routing a shared calendar by claim_prefix", () => {
       {
         ...base,
         persons: [
-          { name: "René", calendar: "calendar.family", title_prefix: "R:; R/; R+B; R/B; B+R" },
+          { name: "Zoé", calendar: "calendar.family", title_prefix: "R:; R/; R+B; R/B; B+R" },
           { name: "Bea", calendar: "calendar.family", title_prefix: ["B", "R+B"] },
           { name: "Family", calendar: "calendar.other" },
         ],
       },
       { calendars: shared },
     );
-    const [rene, bea] = cols(el);
-    expect(rene).toEqual(["B+R: Kino", "R+B: Einkaufen", "R/ Arzt", "R: Clara abholen"]);
+    const [zoe, bea] = cols(el);
+    expect(zoe).toEqual(["B+R: Kino", "R+B: Einkaufen", "R/ Arzt", "R: Paket abholen"]);
     expect(bea).toEqual(["B+R: Kino", "B: Sport", "R+B: Einkaufen"]);
   });
 
   it("on a shared calendar, names work as flags with no setup", async () => {
     const shared = {
       "calendar.family": [
-        at("René: Zahnarzt", 7),
-        at("Kino (Becci)", 8),
-        at("Rene + Becci: Einkaufen", 9),
-        at("Renovierung planen", 10),
+        at("Zoé: Zahnarzt", 7),
+        at("Kino (Lina)", 8),
+        at("Zoe + Lina: Einkaufen", 9),
+        at("Zoés Geburtstag planen", 10),
         at("Dinner", 11),
       ],
     };
     const people = [
-      { name: "René", calendar: "calendar.ben" },
-      { name: "Becci", calendar: "calendar.mia" },
+      { name: "Zoé", calendar: "calendar.ben" },
+      { name: "Lina", calendar: "calendar.mia" },
       { name: "Familie", calendar: "calendar.family" },
     ];
     const plain = await mount({ ...base, persons: people }, { calendars: shared });
@@ -663,16 +663,16 @@ describe("routing a shared calendar by claim_prefix", () => {
       { ...base, persons: people, calendars: { "calendar.family": { route_by_prefix: true } } },
       { calendars: shared },
     );
-    const [rene, becci, family] = cols(el);
-    expect(rene).toEqual(["Rene + Becci: Einkaufen", "René: Zahnarzt"]);
-    expect(becci).toEqual(["Kino (Becci)", "Rene + Becci: Einkaufen"]);
-    expect(family).toEqual(["Dinner", "Renovierung planen"]);
+    const [zoe, lina, family] = cols(el);
+    expect(zoe).toEqual(["Zoe + Lina: Einkaufen", "Zoé: Zahnarzt"]);
+    expect(lina).toEqual(["Kino (Lina)", "Zoe + Lina: Einkaufen"]);
+    expect(family).toEqual(["Dinner", "Zoés Geburtstag planen"]);
   });
 
   it("lets a shared calendar switch names off as flags", async () => {
-    const shared = { "calendar.family": [at("René: Zahnarzt", 7), at("R: Arzt", 8)] };
+    const shared = { "calendar.family": [at("Zoé: Zahnarzt", 7), at("R: Arzt", 8)] };
     const people = [
-      { name: "René", calendar: "calendar.ben", claim_prefix: "R" },
+      { name: "Zoé", calendar: "calendar.ben", claim_prefix: "R" },
       { name: "Familie", calendar: "calendar.family" },
     ];
     const { el } = await mount(
@@ -683,15 +683,15 @@ describe("routing a shared calendar by claim_prefix", () => {
       },
       { calendars: shared },
     );
-    const [rene, family] = cols(el);
-    expect(rene).toEqual(["R: Arzt"]);
-    expect(family).toEqual(["René: Zahnarzt"]);
+    const [zoe, family] = cols(el);
+    expect(zoe).toEqual(["R: Arzt"]);
+    expect(family).toEqual(["Zoé: Zahnarzt"]);
   });
 
   it("needs only one flag per person: combined flags reach everyone named", async () => {
     const shared = {
       "calendar.family": [
-        at("R: Clara abholen", 7),
+        at("R: Paket abholen", 7),
         at("B/R: Kino", 8),
         at("R & B - Einkaufen", 9),
         at("B: Sport", 10),
@@ -700,8 +700,8 @@ describe("routing a shared calendar by claim_prefix", () => {
       ],
     };
     const people = [
-      { name: "René", calendar: "calendar.ben", title_prefix: "R" },
-      { name: "Becci", calendar: "calendar.mia", title_prefix: "B:" },
+      { name: "Zoé", calendar: "calendar.ben", title_prefix: "R" },
+      { name: "Lina", calendar: "calendar.mia", title_prefix: "B:" },
       { name: "Family", calendar: "calendar.family" },
     ];
     const { el } = await mount(
@@ -712,9 +712,9 @@ describe("routing a shared calendar by claim_prefix", () => {
       },
       { calendars: shared },
     );
-    const [rene, becci, family] = cols(el);
-    expect(rene).toEqual(["Clara abholen", "Einkaufen", "Kino"]);
-    expect(becci).toEqual(["Einkaufen", "Kino", "Sport"]);
+    const [zoe, lina, family] = cols(el);
+    expect(zoe).toEqual(["Einkaufen", "Kino", "Paket abholen"]);
+    expect(lina).toEqual(["Einkaufen", "Kino", "Sport"]);
     expect(family).toEqual(["Dinner", "Rita kommt"]);
   });
 
@@ -723,8 +723,8 @@ describe("routing a shared calendar by claim_prefix", () => {
       "calendar.family": [at("B: Sport", 9), at("R: Arzt", 10), at("Dinner", 11)],
     };
     const people = [
-      { name: "René", calendar: "calendar.ben", title_prefix: "R:" },
-      { name: "Becci", calendar: "calendar.mia", title_prefix: "B:" },
+      { name: "Zoé", calendar: "calendar.ben", title_prefix: "R:" },
+      { name: "Lina", calendar: "calendar.mia", title_prefix: "B:" },
       { name: "Family", calendar: "calendar.family" },
     ];
     const plain = await mount({ ...base, persons: people }, { calendars: shared });
@@ -734,9 +734,9 @@ describe("routing a shared calendar by claim_prefix", () => {
       { ...base, persons: people, calendars: { "calendar.family": { route_by_prefix: true } } },
       { calendars: shared },
     );
-    const [rene, becci, family] = cols(el);
-    expect(becci).toEqual(["B: Sport"]);
-    expect(rene).toEqual(["R: Arzt"]);
+    const [zoe, lina, family] = cols(el);
+    expect(lina).toEqual(["B: Sport"]);
+    expect(zoe).toEqual(["R: Arzt"]);
     expect(family).toEqual(["Dinner"]);
   });
 
@@ -811,11 +811,11 @@ describe("flags in the event dialog", () => {
   }
 
   it("puts the person's flag in front of a new event that needs it to show in the column", async () => {
-    const becci = { name: "Becci", calendar: "calendar.family", title_prefix: "B:" };
-    expect(await create([becci], {}, "Sport")).toBe("B: Sport");
-    expect(await create([{ ...becci, title_prefix: "B" }], {}, "Sport")).toBe("B: Sport");
+    const lina = { name: "Lina", calendar: "calendar.family", title_prefix: "B:" };
+    expect(await create([lina], {}, "Sport")).toBe("B: Sport");
+    expect(await create([{ ...lina, title_prefix: "B" }], {}, "Sport")).toBe("B: Sport");
     // already flagged, also as a joint flag: left alone
-    expect(await create([becci], {}, "B+R: Kino")).toBe("B+R: Kino");
+    expect(await create([lina], {}, "B+R: Kino")).toBe("B+R: Kino");
     // no flag filter on the column: nothing added
     expect(await create([{ name: "Anna", calendar: "calendar.anna" }], {}, "Sport")).toBe("Sport");
     // the shared calendar's own column keeps unflagged events: no "Familie:" in front
@@ -863,7 +863,7 @@ describe("search (show_search)", () => {
   });
   const calendars = {
     "calendar.anna": [
-      ev("René: Zahnarzt", 8),
+      ev("Zoé: Zahnarzt", 8),
       ev("Einkaufen", 9, { location: "Markthalle" }),
       ev("Treffen", 10, { description: "Unterlagen zum Zahnarzt mitbringen" }),
       ev("Geheim", 11, { description: "Zahnarzt #privat" }),
@@ -907,7 +907,7 @@ describe("search (show_search)", () => {
     expect(root.querySelector(".searchcount")?.textContent).toContain("2 Treffer");
     await type(root, el, "markthalle");
     expect(texts(".agenda-row")).toHaveLength(1);
-    await type(root, el, "rene zahn");
+    await type(root, el, "zoe zahn");
     expect(texts(".agenda-row")).toHaveLength(1);
     await type(root, el, "ben");
     expect(texts(".agenda-row").join(" ")).toContain("Fußball");
