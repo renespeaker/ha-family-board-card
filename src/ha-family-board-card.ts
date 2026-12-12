@@ -108,6 +108,7 @@ export interface FamilyBoardConfig extends LovelaceCardConfig {
       private?: boolean;
       route_by_prefix?: boolean; // events titled "<claim_prefix> …" go to that person's column
       strip_prefix?: boolean; // …and lose the prefix there
+      name_flags?: boolean; // people's names count as flags there. default true
     }
   >; // per-calendar color/label/icon and which field supplies the title
   tentative_patterns?: string[]; // mark events tentative when title matches
@@ -1532,6 +1533,36 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
     return [...new Set(cals)].filter((cal) => this.hass.states[cal]);
   }
 
+  /**
+   * The flags that hand a shared (routed) calendar's events to a person:
+   * claim_prefix, title_prefix and - unless the calendar says name_flags:
+   * false - the person's name.
+   */
+  private _flagsOf(p: PersonConfig, cal: string): string[] {
+    const names = this._calMeta(cal).name_flags !== false && p.name?.trim() ? [p.name.trim()] : [];
+    return [...prefixList(p.claim_prefix), ...prefixList(p.title_prefix), ...names];
+  }
+
+  /**
+   * A new event made in a person's column: when that column only shows the
+   * calendar's events with the person's flag (title_prefix, or a shared
+   * calendar), put the first flag in front so the event shows up there.
+   */
+  private _withFlag(idx: number, cal: string, summary: string): string {
+    const p = this._persons[idx];
+    if (!p) return summary;
+    const own = prefixList(p.title_prefix);
+    const routed = this._routedCals().includes(cal);
+    // an unflagged event stays in a column that lists the calendar itself
+    // (e.g. the family column of the shared calendar): no flag needed there
+    const needs = own.length > 0 || (routed && !this._calsOf(p).includes(cal));
+    if (!needs) return summary;
+    const flags = routed ? this._flagsOf(p, cal) : own;
+    if (!flags.length || afterAnyPrefix(summary, flags) !== null) return summary;
+    const first = own[0] ?? flags[0];
+    return /[:/|–—-]$/u.test(first) ? `${first} ${summary}` : `${first}: ${summary}`;
+  }
+
   /** Calendars whose events are handed out to people by `claim_prefix`. */
   private _routedCals(): string[] {
     return Object.entries(this._config.calendars ?? {})
@@ -1582,13 +1613,8 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
     // title_prefix flags count as claims too, so "B: …" shows only for her;
     // and every person's name counts as a flag there, with no setup at all
     // ("René: dentist", "Kino (Becci)", "René + Becci: shopping")
-    const claimers = persons.map((p) => ({
-      claim_prefix: [
-        ...prefixList(p.claim_prefix),
-        ...prefixList(p.title_prefix),
-        ...(p.name?.trim() ? [p.name.trim()] : []),
-      ],
-    }));
+    const claimersFor = (cal: string) =>
+      persons.map((p) => ({ claim_prefix: this._flagsOf(p, cal) }));
     persons.forEach((p, idx) => {
       const color = personColor(p, idx, this._palette);
       const own = this._calsOf(p);
@@ -1603,7 +1629,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
           let claimed = false;
           if (isRouted) {
             // an event can belong to several people ("R+B: …"): each of them shows it
-            const claims = claimsFor(raw.summary, claimers);
+            const claims = claimsFor(raw.summary, claimersFor(cal));
             const mine = claims.find((c) => c.idx === idx);
             if (claims.length ? !mine : !own.includes(cal)) continue;
             if (mine) {
@@ -1638,7 +1664,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
       for (const ev of this._calData.get(cal) ?? []) {
         const raw = parseRawEvent(ev, -1, cal, this._calMeta(cal).color ?? "");
         // claimed by a person: shown in their column instead
-        if (raw && isRouted && claimsFor(raw.summary, claimers).length) continue;
+        if (raw && isRouted && claimsFor(raw.summary, claimersFor(cal)).length) continue;
         if (raw && !this._hidden(raw.summary) && this._allowed(raw.summary)) {
           raw.summary = this._cleanTitle(raw.summary);
           family.push(raw);
@@ -1920,6 +1946,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
     private?: boolean;
     route_by_prefix?: boolean;
     strip_prefix?: boolean;
+    name_flags?: boolean;
   } {
     return (entity && this._config.calendars?.[entity]) || {};
   }
@@ -4244,7 +4271,9 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
       repeatUntil: "",
       canUpdate,
       canDelete,
-      summary: raw.summary,
+      // the real title, not the cleaned-up one shown on the board
+      // (strip_prefix, replace_patterns and title_field change only the view)
+      summary: raw.source ?? raw.summary,
       location: raw.location ?? "",
       description: raw.description ?? "",
       allDay: raw.allDay,
@@ -4429,6 +4458,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
     try {
       const event = this._buildPayload(d);
       if (d.mode === "create") {
+        event.summary = this._withFlag(d.personIdx, d.calendar, event.summary);
         await this.hass.callWS({ type: "calendar/event/create", entity_id: d.calendar, event });
       } else {
         await this.hass.callWS({

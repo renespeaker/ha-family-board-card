@@ -111,6 +111,7 @@ export interface RawEvent {
   recurrence_id?: string;
   rrule?: string;
   summary: string;
+  source?: string; // the title as the calendar has it, before any clean-up (the dialog edits this)
   description?: string;
   location?: string;
   allDay: boolean;
@@ -176,6 +177,7 @@ export function parseRawEvent(
     recurrence_id: ev.recurrence_id,
     rrule: ev.rrule,
     summary: ev.summary || "Termin",
+    source: typeof ev.summary === "string" ? ev.summary : undefined,
     description: ev.description,
     location: ev.location,
     allDay,
@@ -615,10 +617,17 @@ const FLAG_TOKEN =
   "(?:[\\p{L}\\p{N}_]+(?:['’.\\-][\\p{L}\\p{N}_]+)*|\\p{Extended_Pictographic}\\uFE0F?)";
 // "+ / &" join without spaces ("B/R") or with a space on both sides ("R / B");
 // "R/ doctor" keeps "/" as the end of a single flag
-const FLAG_SEP = "[+/&]|\\s+[+/&]\\s+|\\s*,\\s*|\\s+(?:und|and|u\\.|en|et|y)\\s+";
+const FLAG_SEP_SYMBOL = "[+/&]|\\s+[+/&]\\s+";
+// a comma or the word "and" also turns up in plain sentences ("Mia, please
+// call grandma", "Juan y María van …"): those need a clear ending (":" / " - ")
+const FLAG_SEP = `${FLAG_SEP_SYMBOL}|\\s*,\\s*|\\s+(?:und|and|u\\.|en|et|y)\\s+`;
 const FLAG_LIST = `${FLAG_TOKEN}(?:(?:${FLAG_SEP})${FLAG_TOKEN})*`;
 const FLAG_GROUP = new RegExp(
-  `^\\s*(${FLAG_TOKEN}(?:(?:${FLAG_SEP})${FLAG_TOKEN})+)(?:\\s*[:|–—-]\\s*|\\s+|$)`,
+  `^\\s*(${FLAG_TOKEN}(?:(?:${FLAG_SEP})${FLAG_TOKEN})+)(?:\\s*[:|–—-]\\s*|$)`,
+  "iu",
+);
+const FLAG_GROUP_SYMBOL = new RegExp(
+  `^\\s*(${FLAG_TOKEN}(?:(?:${FLAG_SEP_SYMBOL})${FLAG_TOKEN})+)(?:\\s*[:|–—-]\\s*|\\s+|$)`,
   "iu",
 );
 const FLAG_BRACKET_FRONT = new RegExp(
@@ -643,7 +652,7 @@ export function flagGroup(title: string): { flags: string[]; rest: string } | nu
   if (m) return { flags: splitFlags(m[1]), rest: title.slice(m[0].length).trim() };
   m = FLAG_BRACKET_END.exec(title);
   if (m && m.index > 0) return { flags: splitFlags(m[1]), rest: title.slice(0, m.index).trim() };
-  m = FLAG_GROUP.exec(title);
+  m = FLAG_GROUP.exec(title) ?? FLAG_GROUP_SYMBOL.exec(title);
   if (m) return { flags: splitFlags(m[1]), rest: title.slice(m[0].length).trim() };
   return null;
 }

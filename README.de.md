@@ -190,7 +190,7 @@ persons:
 | `replace_patterns` | Liste | –      | Titel aufräumen: `"Suchtext => Ersatz"` (ohne `=>` wird der Text entfernt) |
 | `hide_past`     | boolean | `false` | Agenda: Tage vor heute überspringen, die Liste beginnt bei heute (in zurückgeblätterten Wochen weiterhin vollständig) |
 | `filter_duplicates` | boolean | `false` | Identische Termine (Titel+Zeit) pro Person und in der Agenda nur einmal zeigen |
-| `calendars`     | Map     | –       | Pro Kalender `color`, `label`, `icon` (mdi), `title_field`, `private: true` (alle Termine nur als „Privat“), `route_by_prefix: true` (gibt Termine an die Person, deren `claim_prefix` passt) und `strip_prefix: true` – alles im Editor pflegbar |
+| `calendars`     | Map     | –       | Pro Kalender `color`, `label`, `icon` (mdi), `title_field`, `private: true` (alle Termine nur als „Privat“), `route_by_prefix: true` (gibt Termine an die Personen, deren Kürzel oder Name sie tragen), `strip_prefix: true` und `name_flags: false` – alles im Editor pflegbar |
 | `compact`       | boolean | `false` | Kompakte Darstellung: kleinere Schriften und engere Abstände |
 | `style` | Text | `classic` | Fertiges Design: `classic` (dein HA-Theme), `planner`, `blueprint`, `aurora`, `concrete`, `night`, `contrast`, `clear` (Hell und Dunkel folgen Home Assistant) |
 | `palette` | Text | `default` | Personenfarben: `default`, `pastel`, `vivid`, `earth`, `colorblind`, `system` (der Stil `contrast` nimmt `colorblind`, `clear` nimmt `system`, wenn nichts gesetzt ist) |
@@ -266,12 +266,19 @@ Schreibweisen – Groß-/Kleinschreibung und Akzente sind egal (`rene` findet `R
 | `R und B: …` (auch `and`, `en`, `et`, `y`) | R und B |
 
 Ein Kürzel ist ein Wort (auch Namen wie `Anna-Lena` oder `O'Brien`) oder ein
-Emoji. Mehrere Kürzel pro Person (z. B. Schreibweisen) mit `;` trennen.
+Emoji. Mehrere Kürzel pro Person (z. B. Schreibweisen) mit `;` trennen. Komma
+und „und“ verbinden Kürzel nur vor `:` oder ` - ` (`Mia, Tom: Kino`) – ein Satz
+wie `Mia, bitte Oma anrufen` bleibt ein normaler Titel.
+
+Hinweis: `title_prefix` filtert **alle** Kalender der Person. Für einen
+gemeinsamen Kalender neben persönlichen besser `claim_prefix` nehmen (siehe unten).
 
 Der Filter greift vor den Titel-Ersetzungen und in jeder Ansicht, auch bei
 Live-Updates. Die Termine im Kalender bleiben unverändert. Ohne Präfix zeigt
-die Spalte wie bisher alle Termine. Neue Termine brauchen das Präfix, um in der
-Spalte der Person zu erscheinen. Familien-Kalender sind nicht betroffen.
+die Spalte wie bisher alle Termine. Ein neuer Termin in der Spalte der Person
+bekommt das Kürzel automatisch vorangestellt (`Sport` → `B: Sport`), damit er
+dort erscheint; der Termin-Dialog bearbeitet immer den echten Titel aus dem
+Kalender, nicht den gekürzten. Familien-Kalender sind nicht betroffen.
 
 ## Eigene Kalender plus ein gemeinsamer
 
@@ -308,6 +315,8 @@ calendars:
 - Auf so einem Kalender zählt außerdem der **Name** jeder Person als Kürzel,
   ganz ohne Einrichtung: `René: Zahnarzt`, `Kino (Becci)` oder
   `René + Becci: Einkaufen` landen richtig, sobald der Kalender markiert ist.
+  Abschalten lässt sich das (z. B. für eine Person `Max` und Termine wie
+  `Max. 3 Personen`) mit `name_flags: false` am Kalender.
 - Bei einem Kalender mit `route_by_prefix` zählen auch die `title_prefix`-Kürzel
   einer Person: Mit `title_prefix: "B:"` steht ein Termin `B: …` nur in ihrer
   Spalte, nie in der gemeinsamen.

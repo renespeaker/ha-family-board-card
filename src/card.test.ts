@@ -669,6 +669,25 @@ describe("routing a shared calendar by claim_prefix", () => {
     expect(family).toEqual(["Dinner", "Renovierung planen"]);
   });
 
+  it("lets a shared calendar switch names off as flags", async () => {
+    const shared = { "calendar.family": [at("René: Zahnarzt", 7), at("R: Arzt", 8)] };
+    const people = [
+      { name: "René", calendar: "calendar.ben", claim_prefix: "R" },
+      { name: "Familie", calendar: "calendar.family" },
+    ];
+    const { el } = await mount(
+      {
+        ...base,
+        persons: people,
+        calendars: { "calendar.family": { route_by_prefix: true, name_flags: false } },
+      },
+      { calendars: shared },
+    );
+    const [rene, family] = cols(el);
+    expect(rene).toEqual(["R: Arzt"]);
+    expect(family).toEqual(["René: Zahnarzt"]);
+  });
+
   it("needs only one flag per person: combined flags reach everyone named", async () => {
     const shared = {
       "calendar.family": [
@@ -746,6 +765,91 @@ describe("routing a shared calendar by claim_prefix", () => {
     const band = (el as unknown as { _family: Raw[] })._family.map((r) => r.summary).sort();
     expect(band).toEqual(["Benno visit", "Dinner"]);
     expect(cols(el)[0]).toEqual(["Ben - conference", "Gym"]);
+  });
+});
+
+describe("flags in the event dialog", () => {
+  type Card = HTMLElement & {
+    _openCreate(idx: number, day: number, startMin?: number): void;
+    _openEvent(e: { ref: unknown }): void;
+    _raw: Array<{ summary: string; personIdx: number }>;
+    _dialog?: { summary: string };
+    updateComplete: Promise<unknown>;
+  };
+  const ev = (summary: string) => ({
+    uid: summary,
+    summary,
+    start: { dateTime: "2026-09-11T15:00:00" },
+    end: { dateTime: "2026-09-11T16:00:00" },
+  });
+
+  async function create(
+    persons: FamilyBoardConfig["persons"],
+    calendars: Partial<FamilyBoardConfig>,
+    title: string,
+  ) {
+    const m = await mount(
+      { persons, view: "day", views: ["day"], start_hour: 7, end_hour: 20, ...calendars },
+      {
+        calendars: { "calendar.family": [], "calendar.anna": [] },
+        writable: ["calendar.family", "calendar.anna"],
+      },
+    );
+    const el = m.el as unknown as Card;
+    el._openCreate(0, 4, 16 * 60);
+    await el.updateComplete;
+    const input = m.root.querySelector(".dialog input[type=text]") as HTMLInputElement;
+    input.value = title;
+    input.dispatchEvent(new Event("input"));
+    await el.updateComplete;
+    (m.root.querySelector(".dialog button.primary") as HTMLButtonElement).click();
+    await vi.advanceTimersByTimeAsync(0);
+    const call = m.wsCalls.find((c) => c.type === "calendar/event/create") as {
+      event: Record<string, string>;
+    };
+    return call.event.summary;
+  }
+
+  it("puts the person's flag in front of a new event that needs it to show in the column", async () => {
+    const becci = { name: "Becci", calendar: "calendar.family", title_prefix: "B:" };
+    expect(await create([becci], {}, "Sport")).toBe("B: Sport");
+    expect(await create([{ ...becci, title_prefix: "B" }], {}, "Sport")).toBe("B: Sport");
+    // already flagged, also as a joint flag: left alone
+    expect(await create([becci], {}, "B+R: Kino")).toBe("B+R: Kino");
+    // no flag filter on the column: nothing added
+    expect(await create([{ name: "Anna", calendar: "calendar.anna" }], {}, "Sport")).toBe("Sport");
+    // the shared calendar's own column keeps unflagged events: no "Familie:" in front
+    expect(
+      await create(
+        [{ name: "Familie", calendar: "calendar.family" }],
+        { calendars: { "calendar.family": { route_by_prefix: true } } },
+        "Grillen",
+      ),
+    ).toBe("Grillen");
+  });
+
+  it("edits the real title, not the shortened or cleaned-up one", async () => {
+    const m = await mount(
+      {
+        persons: [
+          { name: "Ben", calendar: "calendar.ben", claim_prefix: "Ben" },
+          { name: "Familie", calendar: "calendar.family" },
+        ],
+        view: "day",
+        views: ["day"],
+        start_hour: 7,
+        end_hour: 20,
+        calendars: { "calendar.family": { route_by_prefix: true, strip_prefix: true } },
+        replace_patterns: ["Konferenz => Tagung"],
+      },
+      { calendars: { "calendar.ben": [], "calendar.family": [ev("Ben - Konferenz")] } },
+    );
+    const el = m.el as unknown as Card;
+    const raw = el._raw.find((r) => r.personIdx === 0)!;
+    expect(raw.summary).toBe("Tagung"); // shortened and cleaned up on the board
+    el._openEvent({ ref: raw });
+    await el.updateComplete;
+    expect(el._dialog?.summary).toBe("Ben - Konferenz");
   });
 });
 

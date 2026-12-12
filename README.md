@@ -190,7 +190,7 @@ persons:
 | `replace_patterns` | list | – | Clean up titles: `"search => replacement"` (without `=>` the text is removed) |
 | `hide_past` | boolean | `false` | Agenda: skip the days before today so the list starts at today (a week you paged back to still shows everything) |
 | `filter_duplicates` | boolean | `false` | Show identical events (title + time) only once per person and in the agenda |
-| `calendars` | map | – | Per calendar `color`, `label`, `icon` (mdi), `title_field`, `private: true` (every event shows only “Private”), `route_by_prefix: true` (hands events to the person whose `claim_prefix` matches) and `strip_prefix: true` – all editable in the editor |
+| `calendars` | map | – | Per calendar `color`, `label`, `icon` (mdi), `title_field`, `private: true` (every event shows only “Private”), `route_by_prefix: true` (hands events to the people whose flag or name they carry), `strip_prefix: true` and `name_flags: false` – all editable in the editor |
 | `compact` | boolean | `false` | Compact layout: smaller fonts and tighter spacing |
 | `style` | string | `classic` | Ready-made design: `classic` (your HA theme), `planner`, `blueprint`, `aurora`, `concrete`, `night`, `contrast`, `clear` (light and dark follow Home Assistant) |
 | `palette` | string | `default` | Person colours: `default`, `pastel`, `vivid`, `earth`, `colorblind`, `system` (the `contrast` style uses `colorblind`, `clear` uses `system` unless set) |
@@ -264,12 +264,19 @@ writing them – case and accents don't matter (`rene` finds `René`):
 | `R and B: …` (also `und`, `en`, `et`, `y`) | R and B |
 
 A flag is a word (names like `Anna-Lena` or `O'Brien` included) or an emoji.
-Several flags per person (e.g. spellings) are separated with `;`.
+Several flags per person (e.g. spellings) are separated with `;`. A comma or
+“and” only joins flags before `:` or ` - ` (`Mia, Tom: cinema`), so a sentence
+like `Mia, please call grandma` stays an ordinary title.
+
+Note: `title_prefix` filters **all** of the person's calendars. For a shared
+calendar next to personal ones, use `claim_prefix` (see below) instead.
 
 Filtering applies before display-title replacements and to every view, including
 live updates. It does not modify source events. Leave the prefix unset to show
-all events as before. New events must include the prefix to appear in that
-person's column. Family calendars remain unaffected.
+all events as before. A new event made in that person's column gets the flag
+put in front automatically (`Sport` → `B: Sport`), so it shows up there; the
+event dialog always edits the real title from the calendar, not the shortened
+one. Family calendars remain unaffected.
 
 ## Own calendars plus a shared one
 
@@ -305,7 +312,9 @@ calendars:
   person's column.
 - On such a calendar every person's **name** counts as a flag too, with no
   setup: `René: dentist`, `Cinema (Becci)` or `René + Becci: shopping` go to
-  the right columns as soon as the calendar is marked.
+  the right columns as soon as the calendar is marked. To turn that off (e.g.
+  for a person called `Max` and events like `Max. 3 people`), set
+  `name_flags: false` on the calendar.
 - On a calendar marked `route_by_prefix`, a person's `title_prefix` flags count
   as well: with `title_prefix: "B:"` an event `B: …` shows only in that
   person's column, never in the shared one.

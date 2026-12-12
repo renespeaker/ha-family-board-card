@@ -226,11 +226,20 @@ describe("shared calendar routing", () => {
     el.setConfig(seen[seen.length - 1]!);
     await el.updateComplete;
     boxes = root.querySelectorAll<HTMLInputElement>(".cal-route input");
-    expect(boxes).toHaveLength(3); // + strip_prefix for the routed one
+    expect(boxes).toHaveLength(4); // + strip_prefix and name_flags for the routed one
+    expect(boxes[3].checked).toBe(true); // names count by default
     boxes[2].checked = true;
     boxes[2].dispatchEvent(new Event("change"));
     expect(seen[seen.length - 1]?.calendars).toEqual({
       "calendar.family": { route_by_prefix: true, strip_prefix: true },
+    });
+    el.setConfig(seen[seen.length - 1]!);
+    await el.updateComplete;
+    boxes = root.querySelectorAll<HTMLInputElement>(".cal-route input");
+    boxes[3].checked = false;
+    boxes[3].dispatchEvent(new Event("change"));
+    expect(seen[seen.length - 1]?.calendars).toEqual({
+      "calendar.family": { route_by_prefix: true, strip_prefix: true, name_flags: false },
     });
   });
 });

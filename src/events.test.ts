@@ -735,6 +735,11 @@ describe("afterPrefix / claimsFor", () => {
     // a bracket that is part of the text is not a flag on its own
     expect(flagGroup("(Clara)")).toEqual({ flags: ["clara"], rest: "" });
     expect(flagGroup("Arzt (Dr. Weber, Raum 3)")).toBeNull();
+    // a comma or "and" in a plain sentence is no flag group: it needs ":" or " - "
+    expect(flagGroup("Mia, bitte Oma anrufen")).toBeNull();
+    expect(flagGroup("Juan y María van al cine")).toBeNull();
+    expect(flagGroup("Mia, Tom - Kino")?.flags).toEqual(["mia", "tom"]);
+    expect(flagGroup("R & B Essen")?.flags).toEqual(["r", "b"]);
   });
 
   it("ignores case and accents", () => {

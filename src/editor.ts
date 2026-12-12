@@ -546,6 +546,7 @@ export class FamilyBoardCardEditor extends LitElement implements LovelaceCardEdi
       private?: boolean;
       route_by_prefix?: boolean;
       strip_prefix?: boolean;
+      name_flags?: boolean;
     },
   ): void {
     const map = { ...(this._config.calendars ?? {}) };
@@ -554,6 +555,11 @@ export class FamilyBoardCardEditor extends LitElement implements LovelaceCardEdi
       if (patch[flag] === undefined) continue;
       if (patch[flag]) entry[flag] = true;
       else delete entry[flag];
+    }
+    // on by default: only "off" is written
+    if (patch.name_flags !== undefined) {
+      if (patch.name_flags) delete entry.name_flags;
+      else entry.name_flags = false;
     }
     for (const key of ["color", "label", "icon", "title_field"] as const) {
       const val = patch[key];
@@ -881,16 +887,27 @@ export class FamilyBoardCardEditor extends LitElement implements LovelaceCardEdi
                       ${
                         meta.route_by_prefix
                           ? html`<label class="cal-private cal-route">
-                              <input
-                                type="checkbox"
-                                .checked=${meta.strip_prefix === true}
-                                @change=${(e: Event) =>
-                                  this._setCalMeta(c, {
-                                    strip_prefix: (e.target as HTMLInputElement).checked,
-                                  })}
-                              />
-                              ${this._t("cal_strip")}
-                            </label>`
+                                <input
+                                  type="checkbox"
+                                  .checked=${meta.strip_prefix === true}
+                                  @change=${(e: Event) =>
+                                    this._setCalMeta(c, {
+                                      strip_prefix: (e.target as HTMLInputElement).checked,
+                                    })}
+                                />
+                                ${this._t("cal_strip")}
+                              </label>
+                              <label class="cal-private cal-route">
+                                <input
+                                  type="checkbox"
+                                  .checked=${meta.name_flags !== false}
+                                  @change=${(e: Event) =>
+                                    this._setCalMeta(c, {
+                                      name_flags: (e.target as HTMLInputElement).checked,
+                                    })}
+                                />
+                                ${this._t("cal_names")}
+                              </label>`
                           : nothing
                       }
                     </div>
