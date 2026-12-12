@@ -700,6 +700,56 @@ for (const [view, width] of [
   await page.close();
 }
 
+/* --- search: open, type, read the count, close with Escape ----------- */
+for (const [dark, width] of [
+  [false, 1400],
+  [true, 1400],
+  [false, 400],
+]) {
+  const name = `${width}px${dark ? ", dunkel" : ""}`;
+  const { page, errors } = await open({ view: "agenda", dark, width, extra: "&search=1" });
+  const shadow = (sel) =>
+    page.evaluateHandle((s) => document.querySelector("family-board-card").shadowRoot.querySelector(s), sel);
+  await (await shadow(".searchbtn")).asElement().click();
+  await page.waitForTimeout(100);
+  const focused = await page.evaluate(
+    () => document.querySelector("family-board-card").shadowRoot.activeElement?.tagName,
+  );
+  check(`Suche: Eingabefeld hat den Fokus (${name})`, focused === "INPUT", focused);
+  await page.keyboard.type("schule");
+  await page.waitForTimeout(100);
+  const r = await page.evaluate(() => {
+    const root = document.querySelector("family-board-card").shadowRoot;
+    return {
+      rows: root.querySelectorAll(".agenda-row").length,
+      count: root.querySelector(".searchcount")?.textContent?.trim(),
+    };
+  });
+  check(`Suche: findet nur Passendes (${name})`, r.rows >= 1 && /Treffer/.test(r.count ?? ""), JSON.stringify(r));
+  const found = await axe(page, null, { rules: { "color-contrast": { enabled: false } } });
+  check(`axe: Suche ohne Barrierefreiheits-Fehler (${name})`, found.length === 0, found.join(", "));
+  const contrast = await axe(
+    page,
+    { include: [{ fromShadowDom: ["family-board-card", ".searchbar"] }] },
+    { runOnly: ["color-contrast"] },
+  );
+  check(`Kontrast ausreichend: Suchleiste (${name})`, contrast.length === 0, contrast.join(", "));
+  const bleed = await page.evaluate(() => {
+    const el = document.querySelector("family-board-card");
+    return el.scrollWidth - el.clientWidth;
+  });
+  check(`Suche läuft bei ${width}px nicht seitlich aus`, bleed <= 0, `${bleed}px`);
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(100);
+  const after = await page.evaluate(() => {
+    const root = document.querySelector("family-board-card").shadowRoot;
+    return { bar: !!root.querySelector(".searchbar"), rows: root.querySelectorAll(".agenda-row").length };
+  });
+  check(`Suche: Escape schließt und zeigt wieder alles (${name})`, !after.bar && after.rows > r.rows, JSON.stringify(after));
+  check(`keine Konsolenfehler (Suche, ${name})`, errors.length === 0, errors.join(" | "));
+  await page.close();
+}
+
 await browser.close();
 server.close();
 console.log(

@@ -853,6 +853,92 @@ describe("flags in the event dialog", () => {
   });
 });
 
+describe("search (show_search)", () => {
+  const ev = (summary: string, h: number, extra: Record<string, string> = {}) => ({
+    uid: summary,
+    summary,
+    start: { dateTime: `2026-09-11T${String(h).padStart(2, "0")}:00:00` },
+    end: { dateTime: `2026-09-11T${String(h + 1).padStart(2, "0")}:00:00` },
+    ...extra,
+  });
+  const calendars = {
+    "calendar.anna": [
+      ev("René: Zahnarzt", 8),
+      ev("Einkaufen", 9, { location: "Markthalle" }),
+      ev("Treffen", 10, { description: "Unterlagen zum Zahnarzt mitbringen" }),
+      ev("Geheim", 11, { description: "Zahnarzt #privat" }),
+    ],
+    "calendar.ben": [ev("Fußball", 12)],
+  };
+  const persons = [
+    { name: "Anna", calendar: "calendar.anna" },
+    { name: "Ben", calendar: "calendar.ben" },
+  ];
+  const base: Partial<FamilyBoardConfig> = {
+    persons,
+    view: "agenda",
+    views: ["agenda"],
+    show_search: true,
+    private_patterns: ["#privat"],
+  };
+  type Card = HTMLElement & { updateComplete: Promise<unknown> };
+  const type = async (root: ShadowRoot, el: HTMLElement, text: string) => {
+    const input = root.querySelector(".searchbar input") as HTMLInputElement;
+    input.value = text;
+    input.dispatchEvent(new Event("input"));
+    await (el as Card).updateComplete;
+  };
+
+  it("adds a search button only when asked", async () => {
+    const off = await mount({ ...base, show_search: false }, { calendars });
+    expect(off.root.querySelector(".searchbtn")).toBeNull();
+    const on = await mount(base, { calendars });
+    expect(on.root.querySelector(".searchbtn")?.getAttribute("aria-label")).toBe("Suchen");
+  });
+
+  it("finds words in title, place, notes and person, ignoring case and accents", async () => {
+    const { el, root, texts } = await mount(base, { calendars });
+    (root.querySelector(".searchbtn") as HTMLButtonElement).click();
+    await (el as Card).updateComplete;
+    await type(root, el, "zahnarzt");
+    // title and notes match; the private event never does
+    expect(texts(".agenda-row").join(" | ")).toContain("Zahnarzt");
+    expect(texts(".agenda-row")).toHaveLength(2);
+    expect(root.querySelector(".searchcount")?.textContent).toContain("2 Treffer");
+    await type(root, el, "markthalle");
+    expect(texts(".agenda-row")).toHaveLength(1);
+    await type(root, el, "rene zahn");
+    expect(texts(".agenda-row")).toHaveLength(1);
+    await type(root, el, "ben");
+    expect(texts(".agenda-row").join(" ")).toContain("Fußball");
+    await type(root, el, "geheim");
+    expect(texts(".agenda-row")).toHaveLength(0);
+    expect(root.querySelector(".searchcount")?.textContent).toContain("Nichts gefunden");
+  });
+
+  it("hides the status bar while searching, so nobody looks free by mistake", async () => {
+    const { el, root } = await mount({ ...base, show_focus: true }, { calendars });
+    expect(root.querySelector(".focus")).not.toBeNull();
+    (root.querySelector(".searchbtn") as HTMLButtonElement).click();
+    await (el as Card).updateComplete;
+    await type(root, el, "fußball");
+    expect(root.querySelector(".focus")).toBeNull();
+  });
+
+  it("brings everything back with Escape", async () => {
+    const { el, root, texts } = await mount(base, { calendars });
+    (root.querySelector(".searchbtn") as HTMLButtonElement).click();
+    await (el as Card).updateComplete;
+    await type(root, el, "fußball");
+    expect(texts(".agenda-row")).toHaveLength(1);
+    const input = root.querySelector(".searchbar input") as HTMLInputElement;
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    await (el as Card).updateComplete;
+    expect(root.querySelector(".searchbar")).toBeNull();
+    expect(texts(".agenda-row")).toHaveLength(5);
+  });
+});
+
 describe("day offset", () => {
   // 2026-09-11 is a Friday; the tests mount at 10:20 that day.
   const evAt = (day: string, summary: string) => ({
@@ -2437,6 +2523,31 @@ describe("companion app: pin board, status, pings, wall messages, ride push", ()
       { calendars: { "calendar.ben": [] }, stateObjs: msg("Ben: alt", "2026-09-11T06:00:00") },
     );
     expect(old.root.querySelector(".wallmsg")).toBeNull();
+  });
+
+  it("still reminds the driver while a search hides the ride on the board", async () => {
+    const persons = [
+      { name: "Ben", calendar: "calendar.ben", driver: true, notify: "mobile_app_ben" },
+      { name: "Mia", calendar: "calendar.mia" },
+    ];
+    const { el, serviceCalls } = await mount(
+      { persons, ride_push: 15, show_search: true, ...now },
+      {
+        calendars: {
+          "calendar.ben": [],
+          "calendar.mia": [ev("Ben: Mia abholen", "10:30", "11:00")],
+        },
+        services: { notify: { mobile_app_ben: {} } },
+      },
+    );
+    // pretend nothing was sent yet, and someone left "zahnarzt" in the search
+    localStorage.removeItem("fb-ride-push");
+    serviceCalls.length = 0;
+    const card = el as unknown as { _search: string; _rebuild(): void; _raw: unknown[] };
+    card._search = "zahnarzt";
+    card._rebuild();
+    expect(card._raw).toHaveLength(0); // hidden on the board
+    expect(serviceCalls.find((c) => c.domain === "notify")?.service).toBe("mobile_app_ben");
   });
 
   it("reminds the driver before a ride and takes it back when they leave", async () => {

@@ -716,3 +716,15 @@ export function claimsFor(
   });
   return out;
 }
+
+/**
+ * Whether a search query finds something in the given texts: every word of
+ * the query must appear somewhere (in any order), case and accents ignored
+ * ("zahn rene" finds "René: Zahnarzt").
+ */
+export function matchesQuery(query: string, texts: Array<string | undefined>): boolean {
+  const words = foldFlag(query).split(/\s+/).filter(Boolean);
+  if (!words.length) return true;
+  const hay = foldFlag(texts.filter(Boolean).join(" \n "));
+  return words.every((w) => hay.includes(w));
+}

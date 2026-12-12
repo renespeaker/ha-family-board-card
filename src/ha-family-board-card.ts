@@ -31,6 +31,7 @@ import {
   liveToApiEvent,
   afterAnyPrefix,
   prefixList,
+  matchesQuery,
   claimsFor,
 } from "./events";
 import {
@@ -131,6 +132,7 @@ export interface FamilyBoardConfig extends LovelaceCardConfig {
   compact?: boolean; // denser spacing + smaller fonts in one switch
   style?: StyleName; // ready-made look: classic (default), planner, blueprint, aurora, concrete, night, contrast, clear
   ha_theme?: string; // an installed Home Assistant theme for this card only
+  show_search?: boolean; // a search button: show only events matching a text. default false
   palette?: string; // person colours: default, pastel, vivid, earth, colorblind
   accent_color?: string; // highlight colour (selected tab, today); default: the theme's
   now_color?: string; // colour of the now line; default: the theme's error colour
@@ -512,6 +514,9 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
   @state() private _family: RawEvent[] = [];
   private _fetchedKey = "";
   @state() private _tasks: Record<string, TodoItem[]> = {};
+  @state() private _search = ""; // the search text (show_search)
+  @state() private _searchOpen = false;
+  private _rawAll: RawEvent[] = []; // all events, whatever the search shows
   private _taskSig: Record<string, string> = {};
   private _timer?: number;
   private _tick?: number;
@@ -1278,6 +1283,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
     for (const entity of lists) {
       for (const item of this._tasks[entity] ?? []) {
         if (item.status !== "needs_action" || !item.due) continue;
+        if (this._search && !matchesQuery(this._search, [item.summary, person?.name])) continue;
         const deadline = taskDeadline(item.due);
         if (isNaN(deadline.getTime())) continue;
         const overdue = deadline.getTime() < now.getTime();
@@ -1681,6 +1687,23 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
         seen.add(key);
         return true;
       });
+    }
+    // everything, unfiltered by the search: reminders must not miss a ride
+    this._rawAll = cleaned;
+    if (this._search) {
+      // the search shows only what it finds: title, place, notes and the person
+      const q = this._search;
+      const hit = (r: RawEvent) =>
+        !r.private &&
+        matchesQuery(q, [
+          r.summary,
+          r.source,
+          r.location,
+          r.description,
+          persons[r.personIdx]?.name,
+        ]);
+      cleaned = cleaned.filter(hit);
+      family.splice(0, family.length, ...family.filter(hit));
     }
     this._family = family.sort(
       (a, b) => Number(b.allDay) - Number(a.allDay) || a.start.getTime() - b.start.getTime(),
@@ -2509,7 +2532,10 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
     return html`
       <ha-card>
         <div class="top">
-          <div class="title">${title}</div>
+          <div class="titlewrap">
+            <div class="title">${title}</div>
+            ${this._config.show_search ? this._searchButton() : nothing}
+          </div>
           ${
             this._enabledViews.length > 1
               ? html`<div
@@ -2534,12 +2560,18 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
               : nothing
           }
         </div>
-        ${this._config.show_focus && this._view !== "now" ? this._renderFocus() : nothing}
+        ${this._searchOpen ? this._searchBar() : nothing}
+        ${
+          this._config.show_focus && this._view !== "now" && !this._search
+            ? this._renderFocus()
+            : nothing
+        }
         ${this._view !== "now" ? this._messageBanner() : nothing}
         ${this._view === "day" || this._view === "timeline" ? this._pinboard() : nothing}
         ${
           (this._config.show_alerts || this._lateOn || this._ridesOn) &&
-          (this._view === "day" || this._view === "timeline")
+          (this._view === "day" || this._view === "timeline") &&
+          !this._search
             ? this._renderAlerts()
             : nothing
         }
@@ -3841,6 +3873,73 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
   @state() private _presence: Record<string, PresenceSpan[]> = {};
   private _presenceKey = "";
   @state() private _pinDraft?: string;
+  /* ---- search (show_search) ---------------------------------- */
+  private _searchButton() {
+    return html`<button
+      class="searchbtn ${this._search ? "active" : ""}"
+      aria-label=${this._t("search")}
+      title=${this._t("search")}
+      aria-expanded=${this._searchOpen ? "true" : "false"}
+      @click=${() => (this._searchOpen ? this._closeSearch() : this._openSearch())}
+    >
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+        <path
+          fill="currentColor"
+          d="M9.5 3a6.5 6.5 0 0 1 5.16 10.45l5.45 5.44-1.42 1.42-5.44-5.45A6.5 6.5 0 1 1 9.5 3m0 2a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9"
+        />
+      </svg>
+    </button>`;
+  }
+
+  private async _openSearch(): Promise<void> {
+    this._searchOpen = true;
+    await this.updateComplete;
+    (this.renderRoot.querySelector(".searchbar input") as HTMLInputElement | null)?.focus();
+  }
+
+  private _closeSearch(): void {
+    this._searchOpen = false;
+    if (this._search) {
+      this._search = "";
+      this._rebuild();
+    }
+    (this.renderRoot.querySelector(".searchbtn") as HTMLElement | null)?.focus();
+  }
+
+  private _searchBar() {
+    const hits = this._raw.length + this._family.length;
+    return html`<div class="searchbar" role="search">
+      <input
+        type="search"
+        .value=${this._search}
+        placeholder=${this._t("search_ph")}
+        aria-label=${this._t("search")}
+        @input=${(e: Event) => {
+          this._search = (e.target as HTMLInputElement).value;
+          this._rebuild();
+        }}
+        @keydown=${(e: KeyboardEvent) => {
+          if (e.key === "Escape") {
+            e.preventDefault();
+            this._closeSearch();
+          }
+        }}
+      />
+      ${
+        this._search.trim()
+          ? html`<span class="searchcount" role="status"
+              >${
+                hits ? this._t("search_hits").replace("{n}", String(hits)) : this._t("search_none")
+              }</span
+            >`
+          : nothing
+      }
+      <button class="searchclose" aria-label=${this._t("search_close")} @click=${this._closeSearch}>
+        ×
+      </button>
+    </div>`;
+  }
+
   private _hiddenMsg = "";
 
   /** "home · since 17:10 · home in 12 min" – the parts that are switched on. */
@@ -4150,7 +4249,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
       sent = {};
     }
     let changed = false;
-    for (const r of this._raw) {
+    for (const r of this._rawAll) {
       if (r.allDay || this._rideDriver(r) == null) continue;
       const d = findDriver(r, this._drivers);
       const driver = d === undefined ? undefined : this._persons[d];
@@ -5502,6 +5601,70 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
       font-weight: 600;
       font-size: var(--fb-title-size);
     }
+    .titlewrap {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
+    .searchbtn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 32px;
+      height: 32px;
+      border: none;
+      border-radius: 50%;
+      background: transparent;
+      color: var(--secondary-text-color);
+      cursor: pointer;
+      flex: none;
+    }
+    .searchbtn:hover,
+    .searchbtn.active {
+      background: var(--secondary-background-color);
+      color: var(--primary-text-color);
+    }
+    .searchbar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 16px;
+      border-bottom: 1px solid var(--divider-color);
+    }
+    .searchbar input {
+      flex: 1 1 auto;
+      min-width: 0;
+      font: inherit;
+      font-size: 14px;
+      padding: 7px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--divider-color);
+      background: var(--secondary-background-color);
+      color: var(--primary-text-color);
+    }
+    .searchbar input::-webkit-search-cancel-button {
+      display: none; /* the bar has its own close button */
+    }
+    .searchcount {
+      flex: none;
+      font-size: 12px;
+      color: var(--fb-small-text);
+      white-space: nowrap;
+    }
+    .searchclose {
+      flex: none;
+      width: 32px;
+      height: 32px;
+      border: none;
+      border-radius: 50%;
+      background: transparent;
+      color: var(--secondary-text-color);
+      font-size: 20px;
+      line-height: 1;
+      cursor: pointer;
+    }
+
     .switch,
     .tabs {
       display: inline-flex;

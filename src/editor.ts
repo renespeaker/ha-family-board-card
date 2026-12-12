@@ -309,6 +309,7 @@ export class FamilyBoardCardEditor extends LitElement implements LovelaceCardEdi
       ]),
       group(this._t("g_looks"), "mdi:palette", [
         { name: "show_focus", selector: { boolean: {} } },
+        { name: "show_search", selector: { boolean: {} } },
         { name: "show_alerts", selector: { boolean: {} } },
         {
           name: "late_warning",

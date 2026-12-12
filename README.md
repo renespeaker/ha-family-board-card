@@ -80,6 +80,7 @@ A family calendar — a “who is where, when” board — for [Home Assistant](
 - **Pick your views** – choose in the editor which switchers (now/day/timeline/week/month/agenda) appear.
 - **Week navigation** – page back and forth, a click on the date range jumps back to “today”. With `swipe: true`, a swipe on a touch screen pages too: a day in the day view and timeline, a week in the week view and agenda, a month in the month view. Where the board itself scrolls sideways (a wide timeline on a phone), scrolling wins.
 - **Theme-aware** – picks up the colors and fonts of the active dashboard theme (uses HA CSS variables throughout).
+- **Search** – `show_search: true` adds a 🔍 button: type a word and the board shows only events that contain it – in the title, place, notes or the person's name, case and accents ignored, several words all have to match. The status bar and warnings step aside while searching, reminders keep running, private events are never found.
 - **Ready-made designs** – `style: planner | blueprint | aurora | concrete | night | contrast | clear` turns the board into a complete design: a drawn scene behind it (a dotted notebook page, an architect's blueprint, colour clouds behind frosted glass, concrete with a wooden header, a starry sky), its own colours, type and event cards. `clear` is a calm system look – grouped background, inset panels, a translucent header and a segmented view switch – in light and dark, following Home Assistant's mode. No photos are loaded – everything is drawn in a few kilobytes. `palette` picks the person colours (`pastel`, `vivid`, `earth`, `colorblind`, `system`), `ha_theme` gives the card any installed Home Assistant theme (independent of the dashboard), and `accent_color`, `now_color` and `background_color` set single colours; text stays readable on any background. All of it is picked from tiles in the editor.
 - **Configurable** – 15/30/60 min grid, day window, weekend on/off, color by person or location, auto refresh.
 - **Drag & drop** – in the day view, drag events to move them (time) and drag the bottom edge to change the duration; snaps to the time grid and writes straight back to the calendar – **only** for writable calendars and single events (no series).
@@ -171,6 +172,7 @@ persons:
 | `ride_push` | number | `0` | Minutes before a ride to send the driver a push (needs `driver` and `notify`) |
 | `gap_min` | number | `60` | How many minutes a gap between two of a person's events must reach to be flagged (0 = off) |
 | `show_focus` | boolean | `false` | “Now / next” bar per person above the views |
+| `show_search` | boolean | `false` | A search button: shows only events whose title, place, notes or person contain the text (in the period shown) |
 | `drag_drop` | boolean | `true` | Move / resize events in the day view by dragging (writable single events only) |
 | `auto_icons` | boolean | `false` | Prepend an emoji per event based on keywords |
 | `icon_patterns` | list | – | Custom icon rules, e.g. `["Grandma => 👵"]` |
