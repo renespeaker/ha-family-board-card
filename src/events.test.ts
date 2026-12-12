@@ -710,13 +710,38 @@ describe("afterPrefix / claimsFor", () => {
     expect(flagGroup("R / B: Arzt")).toEqual({ flags: ["r", "b"], rest: "Arzt" });
     expect(flagGroup("Lea, Noah: Kino")).toEqual({ flags: ["lea", "noah"], rest: "Kino" });
     expect(flagGroup("René und Becci: Urlaub")).toEqual({
-      flags: ["rené", "becci"],
+      flags: ["rene", "becci"],
       rest: "Urlaub",
     });
     // one flag, or "/" ending a single flag, is no group
     expect(flagGroup("R: Clara / Elisa abholen")).toBeNull();
     expect(flagGroup("R/ Arzt")).toBeNull();
     expect(flagGroup("Dinner")).toBeNull();
+  });
+
+  it("works for the ways families write flags, in every language of the card", () => {
+    // brackets in front or at the end
+    expect(flagGroup("[R] Zahnarzt")).toEqual({ flags: ["r"], rest: "Zahnarzt" });
+    expect(flagGroup("(R+B): Einkaufen")).toEqual({ flags: ["r", "b"], rest: "Einkaufen" });
+    expect(flagGroup("Clara abholen (R)")).toEqual({ flags: ["r"], rest: "Clara abholen" });
+    expect(flagGroup("Kino [B/R]")).toEqual({ flags: ["b", "r"], rest: "Kino" });
+    // "and" in the card's languages
+    for (const and of ["und", "and", "en", "et", "y"])
+      expect(flagGroup(`Ana ${and} Tom: Kino`)?.flags).toEqual(["ana", "tom"]);
+    // names with hyphen or apostrophe, emoji as flags
+    expect(flagGroup("Anna-Lena+Tom: Kino")?.flags).toEqual(["anna-lena", "tom"]);
+    expect(flagGroup("O'Brien & Mia - Zoo")?.flags).toEqual(["o'brien", "mia"]);
+    expect(flagGroup("👩+👨: Elternabend")?.flags).toEqual(["👩", "👨"]);
+    // a bracket that is part of the text is not a flag on its own
+    expect(flagGroup("(Clara)")).toEqual({ flags: ["clara"], rest: "" });
+    expect(flagGroup("Arzt (Dr. Weber, Raum 3)")).toBeNull();
+  });
+
+  it("ignores case and accents", () => {
+    expect(afterFlag("René: Arzt", "rene")).toBe("Arzt");
+    expect(afterFlag("Rene: Arzt", "René")).toBe("Arzt");
+    expect(afterFlag("ZOË & Tom: Kino", "zoe")).toBe("Kino");
+    expect(afterFlag("Kino (René)", "Rene")).toBe("Kino");
   });
 
   it("finds a person's bare flag alone or in a group, typed with or without punctuation", () => {

@@ -73,9 +73,9 @@ const EN: Dict = {
   l_driver: "Drives (pick-ups, drop-offs)",
   l_title_prefix: "Only events whose title starts with (optional)",
   h_title_prefix:
-    'One flag per person is enough, e.g. R – "R: …", "R/ …" and joint flags like "R+B", "B/R" or "R & B" are recognised. Several: separate with ";".',
+    'One flag per person is enough, e.g. R. Recognised: "R: …", "R+B: …", "B/R - …", "[R] …", "… (R)"; case and accents don\'t matter. Several: separate with ";".',
   h_claim_prefix:
-    'One flag per person is enough, e.g. R – joint flags like "R+B: …" show in every named person\'s column. Several: separate with ";".',
+    'One flag per person is enough, e.g. R. Joint flags ("R+B: …") show in every named column. On a calendar marked shared, the person\'s name counts too.',
   l_claim_prefix: "Also take events with this title prefix from shared calendars (optional)",
   l_ride_patterns: "Words for rides",
   l_private_patterns: "Private events",
@@ -300,9 +300,9 @@ const DE: Dict = {
   l_driver: "Fährt (Abholen, Bringen)",
   l_title_prefix: "Nur Termine mit diesem Titelanfang (optional)",
   h_title_prefix:
-    "Ein Kürzel pro Person reicht, z. B. R – „R: …“, „R/ …“ und gemeinsame wie „R+B“, „B/R“ oder „R & B“ werden erkannt. Mehrere: mit „;“ trennen.",
+    "Ein Kürzel pro Person reicht, z. B. R. Erkannt wird „R: …“, „R+B: …“, „B/R - …“, „[R] …“, „… (R)“; Groß-/Kleinschreibung und Akzente egal. Mehrere: mit „;“ trennen.",
   h_claim_prefix:
-    "Ein Kürzel pro Person reicht, z. B. R – gemeinsame wie „R+B: …“ erscheinen in der Spalte jeder genannten Person. Mehrere: mit „;“ trennen.",
+    "Ein Kürzel pro Person reicht, z. B. R. Gemeinsame („R+B: …“) erscheinen in jeder genannten Spalte. Bei einem geteilten Kalender zählt auch der Name der Person.",
   l_claim_prefix:
     "Zusätzlich Termine mit diesem Titelanfang aus geteilten Kalendern holen (optional)",
   l_ride_patterns: "Wörter für Fahrten",
@@ -525,9 +525,9 @@ const NL: Dict = {
   l_driver: "Rijdt (ophalen, wegbrengen)",
   l_title_prefix: "Alleen afspraken waarvan de titel begint met (optioneel)",
   h_title_prefix:
-    'Eén afkorting per persoon is genoeg, bijv. R – "R: …", "R/ …" en gezamenlijke zoals "R+B", "B/R" of "R & B" worden herkend. Meerdere: scheiden met ";".',
+    'Eén afkorting per persoon is genoeg, bijv. R. Herkend: "R: …", "R+B: …", "B/R - …", "[R] …", "… (R)"; hoofdletters en accenten maken niet uit. Meerdere: scheiden met ";".',
   h_claim_prefix:
-    'Eén afkorting per persoon is genoeg, bijv. R – gezamenlijke zoals "R+B: …" staan in de kolom van iedere genoemde persoon. Meerdere: scheiden met ";".',
+    'Eén afkorting per persoon is genoeg, bijv. R. Gezamenlijke ("R+B: …") staan in elke genoemde kolom. Bij een gedeelde agenda telt ook de naam van de persoon.',
   l_claim_prefix: "Ook afspraken met dit titelbegin uit gedeelde agenda's halen (optioneel)",
   l_ride_patterns: "Woorden voor ritten",
   l_private_patterns: "Privé-afspraken",
@@ -759,9 +759,9 @@ const FR: Dict = {
   l_driver: "Conduit (chercher, déposer)",
   l_title_prefix: "Uniquement les événements dont le titre commence par (optionnel)",
   h_title_prefix:
-    "Une abréviation par personne suffit, ex. R – « R: … », « R/ … » et les communes comme « R+B », « B/R » ou « R & B » sont reconnues. Plusieurs : séparer par « ; ».",
+    "Une abréviation par personne suffit, ex. R. Reconnu : « R: … », « R+B: … », « B/R - … », « [R] … », « … (R) » ; majuscules et accents sans importance. Plusieurs : séparer par « ; ».",
   h_claim_prefix:
-    "Une abréviation par personne suffit, ex. R – les communes comme « R+B: … » apparaissent dans la colonne de chaque personne nommée. Plusieurs : séparer par « ; ».",
+    "Une abréviation par personne suffit, ex. R. Les communes (« R+B: … ») apparaissent dans chaque colonne nommée. Sur un calendrier partagé, le nom de la personne compte aussi.",
   l_claim_prefix:
     "Prendre aussi les événements commençant ainsi dans les calendriers partagés (optionnel)",
   l_ride_patterns: "Mots pour les trajets",
@@ -999,9 +999,9 @@ const ES: Dict = {
   l_driver: "Conduce (recogidas, llevadas)",
   l_title_prefix: "Solo eventos cuyo título empieza por (opcional)",
   h_title_prefix:
-    "Basta una abreviatura por persona, p. ej., R – «R: …», «R/ …» y las conjuntas como «R+B», «B/R» o «R & B» se reconocen. Varias: separar con «;».",
+    "Basta una abreviatura por persona, p. ej., R. Se reconoce «R: …», «R+B: …», «B/R - …», «[R] …», «… (R)»; mayúsculas y acentos dan igual. Varias: separar con «;».",
   h_claim_prefix:
-    "Basta una abreviatura por persona, p. ej., R – las conjuntas como «R+B: …» aparecen en la columna de cada persona nombrada. Varias: separar con «;».",
+    "Basta una abreviatura por persona, p. ej., R. Las conjuntas («R+B: …») aparecen en cada columna nombrada. En un calendario compartido también cuenta el nombre de la persona.",
   l_claim_prefix:
     "Tomar también eventos con este inicio de título de calendarios compartidos (opcional)",
   l_ride_patterns: "Palabras para trayectos",

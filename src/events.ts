@@ -577,54 +577,91 @@ export function detectDayAlerts(
  * the prefix (" - ", ": ", " | ") are dropped from the rest.
  */
 export function afterPrefix(title: string, prefix: string): string | null {
-  const p = prefix.trim().toLocaleLowerCase();
+  const p = foldFlag(prefix.trim());
   if (!p) return null;
   const t = title.trimStart();
-  if (!t.toLocaleLowerCase().startsWith(p)) return null;
+  if (!foldFlag(t).startsWith(p)) return null;
   const rest = t.slice(p.length);
   if (/^[\p{L}\p{N}_]/u.test(rest)) return null;
   return rest.replace(/^[\s\-–—:|/,.]+/u, "");
 }
 
-/** Separators between several people's flags: "R+B", "B/R", "R & B", "R, B", "R und B". */
-const FLAG_TOKEN = "[\\p{L}\\p{N}_.]{1,20}";
+/**
+ * Lower case without accents, one character for one ("René" -> "rene"), so
+ * positions found in the folded text are positions in the original too.
+ */
+export function foldFlag(s: string): string {
+  let out = "";
+  for (const ch of s) {
+    const f = ch
+      .normalize("NFD")
+      .replace(/\p{M}+/gu, "")
+      .toLowerCase();
+    out += f.length === ch.length ? f : ch;
+  }
+  return out;
+}
+
+/*
+ * Flags in a title. Families write them in many ways; all of these name
+ * R (and B):
+ *   "R: …"  "R/ …"  "R - …"                    one flag in front (afterPrefix)
+ *   "R+B: …"  "B/R - …"  "R & B …"  "R, B: …"  several in front
+ *   "R und B: …" / and / en / et / y           the word "and" in the card's languages
+ *   "[R] …"  "(R+B) …"  "… (R)"  "… [R/B]"     in brackets, in front or at the end
+ * A flag is a word (letters, digits, inner ' . -) or an emoji.
+ */
+const FLAG_TOKEN =
+  "(?:[\\p{L}\\p{N}_]+(?:['’.\\-][\\p{L}\\p{N}_]+)*|\\p{Extended_Pictographic}\\uFE0F?)";
 // "+ / &" join without spaces ("B/R") or with a space on both sides ("R / B");
 // "R/ doctor" keeps "/" as the end of a single flag
-const FLAG_SEP = "[+/&]|\\s+[+/&]\\s+|\\s*,\\s*|\\s+(?:und|and|u\\.)\\s+";
+const FLAG_SEP = "[+/&]|\\s+[+/&]\\s+|\\s*,\\s*|\\s+(?:und|and|u\\.|en|et|y)\\s+";
+const FLAG_LIST = `${FLAG_TOKEN}(?:(?:${FLAG_SEP})${FLAG_TOKEN})*`;
 const FLAG_GROUP = new RegExp(
   `^\\s*(${FLAG_TOKEN}(?:(?:${FLAG_SEP})${FLAG_TOKEN})+)(?:\\s*[:|–—-]\\s*|\\s+|$)`,
   "iu",
 );
+const FLAG_BRACKET_FRONT = new RegExp(
+  `^\\s*[([]\\s*(${FLAG_LIST})\\s*[)\\]]\\s*(?:[:|–—-]\\s*)?`,
+  "iu",
+);
+const FLAG_BRACKET_END = new RegExp(`\\s*[([]\\s*(${FLAG_LIST})\\s*[)\\]]\\s*$`, "iu");
+const splitFlags = (list: string) =>
+  list
+    .split(new RegExp(FLAG_SEP, "iu"))
+    .map((f) => foldFlag(f.trim()))
+    .filter(Boolean);
 
 /**
- * Several people's flags at the start of a title ("R+B: shopping",
- * "B/R - cinema", "R & B dinner"): the single flags and the rest of the
- * title, or null when the title does not start with such a group.
+ * The flags a title carries in a group or in brackets ("R+B: shopping",
+ * "B/R - cinema", "[R] dentist", "Clara (R)"), with the rest of the title;
+ * null when there are none. A single flag in front without brackets
+ * ("R: …") is left to afterPrefix, so multi-word prefixes keep working.
  */
 export function flagGroup(title: string): { flags: string[]; rest: string } | null {
-  const m = FLAG_GROUP.exec(title);
-  if (!m) return null;
-  const flags = m[1].split(new RegExp(FLAG_SEP, "iu")).map((f) => f.trim().toLocaleLowerCase());
-  return { flags, rest: title.slice(m[0].length).trim() };
+  let m = FLAG_BRACKET_FRONT.exec(title);
+  if (m) return { flags: splitFlags(m[1]), rest: title.slice(m[0].length).trim() };
+  m = FLAG_BRACKET_END.exec(title);
+  if (m && m.index > 0) return { flags: splitFlags(m[1]), rest: title.slice(0, m.index).trim() };
+  m = FLAG_GROUP.exec(title);
+  if (m) return { flags: splitFlags(m[1]), rest: title.slice(m[0].length).trim() };
+  return null;
 }
 
 /**
- * The rest of `title` when it carries `flag` - as its prefix ("R: …"), or as
- * one of several people's flags ("R+B: …", "B/R - …") - or null. A flag typed
- * with its punctuation ("R:", "R/") counts the same as the bare one.
+ * The rest of `title` when it carries `flag` (in any of the ways above), or
+ * null. Case and accents do not matter ("rene" finds "René: …"); a flag
+ * typed with its punctuation ("R:", "R/") counts the same as the bare one.
  */
 export function afterFlag(title: string, flag: string): string | null {
-  const bare = flag
-    .trim()
-    .replace(/[\s:|/,.–—-]+$/u, "")
-    .toLocaleLowerCase();
+  const bare = foldFlag(flag.trim().replace(/[\s:|/,.–—-]+$/u, ""));
   const group = flagGroup(title);
   if (group && bare && group.flags.includes(bare)) return group.rest;
   const exact = afterPrefix(title, flag);
   if (exact !== null || !bare) return exact;
   // "R:" typed, "R/ …" written: the bare flag counts when a flag ending follows
   const t = title.trimStart();
-  const head = t.slice(0, bare.length).toLocaleLowerCase();
+  const head = foldFlag(t.slice(0, bare.length));
   const tail = t.slice(bare.length);
   return head === bare && /^\s*(?:[:|/]|\s[–—-]\s)/u.test(tail) ? afterPrefix(title, bare) : null;
 }

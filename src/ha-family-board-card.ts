@@ -1579,9 +1579,15 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
     const persons = this._config.persons;
     const routed = this._routedCals();
     // on a shared (routed) calendar both fields hand events out: a person's
-    // title_prefix flags count as claims too, so "B: …" shows only for her
+    // title_prefix flags count as claims too, so "B: …" shows only for her;
+    // and every person's name counts as a flag there, with no setup at all
+    // ("René: dentist", "Kino (Becci)", "René + Becci: shopping")
     const claimers = persons.map((p) => ({
-      claim_prefix: [...prefixList(p.claim_prefix), ...prefixList(p.title_prefix)],
+      claim_prefix: [
+        ...prefixList(p.claim_prefix),
+        ...prefixList(p.title_prefix),
+        ...(p.name?.trim() ? [p.name.trim()] : []),
+      ],
     }));
     persons.forEach((p, idx) => {
       const color = personColor(p, idx, this._palette);

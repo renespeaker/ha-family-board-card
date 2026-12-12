@@ -256,10 +256,17 @@ persons:
 ```
 
 **Kurze Kürzel und gemeinsame Termine:** Ein Kürzel pro Person reicht, z. B.
-`title_prefix: R` und `title_prefix: B`. Die Karte liest den Titelanfang:
-`R: …`, `R/ …` und `R - …` gehören zu R, gemeinsame Kürzel wie `R+B: …`,
-`B/R: …`, `R & B - …`, `R, B: …` oder `R und B: …` erscheinen in der Spalte jeder
-genannten Person. Mehrere Kürzel pro Person (z. B. Schreibweisen) mit `;` trennen.
+`title_prefix: R` und `title_prefix: B`. Die Karte erkennt die üblichen
+Schreibweisen – Groß-/Kleinschreibung und Akzente sind egal (`rene` findet `René`):
+
+| Titel | gehört zu |
+|---|---|
+| `R: …`, `R/ …`, `R - …`, `[R] …`, `… (R)` | R |
+| `R+B: …`, `B/R - …`, `R & B …`, `R, B: …`, `(R+B) …`, `… [B/R]` | R und B |
+| `R und B: …` (auch `and`, `en`, `et`, `y`) | R und B |
+
+Ein Kürzel ist ein Wort (auch Namen wie `Anna-Lena` oder `O'Brien`) oder ein
+Emoji. Mehrere Kürzel pro Person (z. B. Schreibweisen) mit `;` trennen.
 
 Der Filter greift vor den Titel-Ersetzungen und in jeder Ansicht, auch bei
 Live-Updates. Die Termine im Kalender bleiben unverändert. Ohne Präfix zeigt
@@ -298,6 +305,9 @@ calendars:
   Termine ohne Präfix bleiben, wo sie sind.
 - Gemeinsame Kürzel (`R+B: Einkaufen`, `B/R: …`) zeigen den Termin in der
   Spalte jeder genannten Person.
+- Auf so einem Kalender zählt außerdem der **Name** jeder Person als Kürzel,
+  ganz ohne Einrichtung: `René: Zahnarzt`, `Kino (Becci)` oder
+  `René + Becci: Einkaufen` landen richtig, sobald der Kalender markiert ist.
 - Bei einem Kalender mit `route_by_prefix` zählen auch die `title_prefix`-Kürzel
   einer Person: Mit `title_prefix: "B:"` steht ein Termin `B: …` nur in ihrer
   Spalte, nie in der gemeinsamen.

@@ -254,9 +254,16 @@ persons:
 ```
 
 **Short flags and joint events:** one flag per person is enough, e.g.
-`title_prefix: R` and `title_prefix: B`. The card reads the start of the title:
-`R: …`, `R/ …` and `R - …` belong to R, and joint flags like `R+B: …`, `B/R: …`,
-`R & B - …`, `R, B: …` or `R und B: …` show in the column of everyone named.
+`title_prefix: R` and `title_prefix: B`. The card recognises the usual ways of
+writing them – case and accents don't matter (`rene` finds `René`):
+
+| Title | Belongs to |
+|---|---|
+| `R: …`, `R/ …`, `R - …`, `[R] …`, `… (R)` | R |
+| `R+B: …`, `B/R - …`, `R & B …`, `R, B: …`, `(R+B) …`, `… [B/R]` | R and B |
+| `R and B: …` (also `und`, `en`, `et`, `y`) | R and B |
+
+A flag is a word (names like `Anna-Lena` or `O'Brien` included) or an emoji.
 Several flags per person (e.g. spellings) are separated with `;`.
 
 Filtering applies before display-title replacements and to every view, including
@@ -296,6 +303,9 @@ calendars:
   prefix stay where they are.
 - Joint flags (`R+B: shopping`, `B/R: …`) show the event in each named
   person's column.
+- On such a calendar every person's **name** counts as a flag too, with no
+  setup: `René: dentist`, `Cinema (Becci)` or `René + Becci: shopping` go to
+  the right columns as soon as the calendar is marked.
 - On a calendar marked `route_by_prefix`, a person's `title_prefix` flags count
   as well: with `title_prefix: "B:"` an event `B: …` shows only in that
   person's column, never in the shared one.
