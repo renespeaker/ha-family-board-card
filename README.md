@@ -257,7 +257,7 @@ persons:
 
 **Short flags and joint events:** one flag per person is enough, e.g.
 `title_prefix: R` and `title_prefix: B`. The card recognises the usual ways of
-writing them – case and accents don't matter (`rene` finds `René`):
+writing them – case and accents don't matter (`zoe` finds `Zoé`):
 
 | Title | Belongs to |
 |---|---|
@@ -313,7 +313,7 @@ calendars:
 - Joint flags (`R+B: shopping`, `B/R: …`) show the event in each named
   person's column.
 - On such a calendar every person's **name** counts as a flag too, with no
-  setup: `René: dentist`, `Cinema (Becci)` or `René + Becci: shopping` go to
+  setup: `Zoé: dentist`, `Cinema (Lina)` or `Zoé + Lina: shopping` go to
   the right columns as soon as the calendar is marked. To turn that off (e.g.
   for a person called `Max` and events like `Max. 3 people`), set
   `name_flags: false` on the calendar.

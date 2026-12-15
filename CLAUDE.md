@@ -70,6 +70,18 @@ Do not start these without asking.
   (`show_presence`: "since", timeline strip), ETA (`eta`), pings with answers
   (`notify` per person, `ping_topics`), wall messages (`message_entity`,
   `message_hours`, blueprint for answers), ride push (`ride_push`).
+- **Meal planner with recipes – idea, to be worked out (maintainer, Dec 2026):**
+  a meal row over day/week (planned for the v1.0 package "family life"), then
+  recipes with ingredients and "add ingredients to the shopping list" (e.g. the
+  Bring! list). Keep the board depending only on HA: meal plan from a
+  `calendar.*` (e.g. the Mealie integration's meal-plan calendar or a local
+  one), recipe and ingredients via HA services (Mealie `get_recipe` /
+  `import_recipe` – check what the integration offers), shopping via
+  `todo.add_item` on any `todo.*` list (Bring!, local, Grocy …). Open points:
+  recipe source without Mealie (open recipe APIs, CORS, privacy – opt-in only),
+  merging amounts and skipping what is already on the list, servings, an
+  optional weekly blueprint ("add next week's ingredients every Saturday"),
+  and whether this grows into its own card rather than the board.
 - **Companion app – backlog:** do-not-disturb (iOS focus / Android DND)
   shown as 🔕 and respected by the ping button; QR code in the event dialog
   (navigation / add to own calendar); phone layout and haptics inside the

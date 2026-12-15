@@ -589,7 +589,7 @@ export function afterPrefix(title: string, prefix: string): string | null {
 }
 
 /**
- * Lower case without accents, one character for one ("René" -> "rene"), so
+ * Lower case without accents, one character for one ("Zoé" -> "zoe"), so
  * positions found in the folded text are positions in the original too.
  */
 export function foldFlag(s: string): string {
@@ -643,7 +643,7 @@ const splitFlags = (list: string) =>
 
 /**
  * The flags a title carries in a group or in brackets ("R+B: shopping",
- * "B/R - cinema", "[R] dentist", "Clara (R)"), with the rest of the title;
+ * "B/R - cinema", "[R] dentist", "Paket (R)"), with the rest of the title;
  * null when there are none. A single flag in front without brackets
  * ("R: …") is left to afterPrefix, so multi-word prefixes keep working.
  */
@@ -659,7 +659,7 @@ export function flagGroup(title: string): { flags: string[]; rest: string } | nu
 
 /**
  * The rest of `title` when it carries `flag` (in any of the ways above), or
- * null. Case and accents do not matter ("rene" finds "René: …"); a flag
+ * null. Case and accents do not matter ("zoe" finds "Zoé: …"); a flag
  * typed with its punctuation ("R:", "R/") counts the same as the bare one.
  */
 export function afterFlag(title: string, flag: string): string | null {
@@ -720,7 +720,7 @@ export function claimsFor(
 /**
  * Whether a search query finds something in the given texts: every word of
  * the query must appear somewhere (in any order), case and accents ignored
- * ("zahn rene" finds "René: Zahnarzt").
+ * ("zahn zoe" finds "Zoé: Zahnarzt").
  */
 export function matchesQuery(query: string, texts: Array<string | undefined>): boolean {
   const words = foldFlag(query).split(/\s+/).filter(Boolean);

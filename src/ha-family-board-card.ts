@@ -1618,7 +1618,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
     // on a shared (routed) calendar both fields hand events out: a person's
     // title_prefix flags count as claims too, so "B: …" shows only for her;
     // and every person's name counts as a flag there, with no setup at all
-    // ("René: dentist", "Kino (Becci)", "René + Becci: shopping")
+    // ("Zoé: dentist", "Kino (Lina)", "Zoé + Lina: shopping")
     const claimersFor = (cal: string) =>
       persons.map((p) => ({ claim_prefix: this._flagsOf(p, cal) }));
     persons.forEach((p, idx) => {

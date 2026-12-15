@@ -259,7 +259,7 @@ persons:
 
 **Kurze Kürzel und gemeinsame Termine:** Ein Kürzel pro Person reicht, z. B.
 `title_prefix: R` und `title_prefix: B`. Die Karte erkennt die üblichen
-Schreibweisen – Groß-/Kleinschreibung und Akzente sind egal (`rene` findet `René`):
+Schreibweisen – Groß-/Kleinschreibung und Akzente sind egal (`zoe` findet `Zoé`):
 
 | Titel | gehört zu |
 |---|---|
@@ -315,8 +315,8 @@ calendars:
 - Gemeinsame Kürzel (`R+B: Einkaufen`, `B/R: …`) zeigen den Termin in der
   Spalte jeder genannten Person.
 - Auf so einem Kalender zählt außerdem der **Name** jeder Person als Kürzel,
-  ganz ohne Einrichtung: `René: Zahnarzt`, `Kino (Becci)` oder
-  `René + Becci: Einkaufen` landen richtig, sobald der Kalender markiert ist.
+  ganz ohne Einrichtung: `Zoé: Zahnarzt`, `Kino (Lina)` oder
+  `Zoé + Lina: Einkaufen` landen richtig, sobald der Kalender markiert ist.
   Abschalten lässt sich das (z. B. für eine Person `Max` und Termine wie
   `Max. 3 Personen`) mit `name_flags: false` am Kalender.
 - Bei einem Kalender mit `route_by_prefix` zählen auch die `title_prefix`-Kürzel
