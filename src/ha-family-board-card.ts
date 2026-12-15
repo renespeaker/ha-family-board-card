@@ -27,6 +27,7 @@ import {
   RIDE_WORDS,
   type Driver,
   buildRrule,
+  parseQuickAdd,
   RepeatFreq,
   liveToApiEvent,
   afterAnyPrefix,
@@ -135,6 +136,7 @@ export interface FamilyBoardConfig extends LovelaceCardConfig {
   show_search?: boolean; // a search button: show only events matching a text. default false
   task_check?: boolean; // tasks get a box to check them off right on the board. default false
   show_overdue?: boolean; // "3 overdue" next to the title while tasks are overdue. default false
+  quick_add?: boolean; // a "new event" field that reads "Ben football Saturday 11am". default false
   lists?: string | string[]; // todo.* lists shown side by side below the day view (shopping, chores …)
   lock?: boolean; // only admins may create, edit, move or delete; everyone can still check off. default false
   palette?: string; // person colours: default, pastel, vivid, earth, colorblind
@@ -2550,6 +2552,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
           <div class="titlewrap">
             <div class="title">${title}</div>
             ${this._config.show_search ? this._searchButton() : nothing}
+            ${this._quickOn ? this._quickButton() : nothing}
             ${this._config.show_overdue ? this._overduePill() : nothing}
           </div>
           ${
@@ -2577,6 +2580,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
           }
         </div>
         ${this._searchOpen ? this._searchBar() : nothing}
+        ${this._quickOpen && this._quickOn ? this._quickBar() : nothing}
         ${
           this._config.show_focus && this._view !== "now" && !this._search
             ? this._renderFocus()
@@ -4090,6 +4094,8 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
   @state() private _pinDraft?: string;
   @state() private _taskDraft?: { idx: number; text: string };
   @state() private _listDraft: Record<string, string> = {};
+  @state() private _quickOpen = false;
+  @state() private _quickText = "";
   /* ---- search (show_search) ---------------------------------- */
   private _searchButton() {
     return html`<button
@@ -4155,6 +4161,117 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
         ×
       </button>
     </div>`;
+  }
+
+  /* ---- quick add (quick_add) --------------------------------------- */
+  /** On when asked for and someone on the board may create events. */
+  private get _quickOn(): boolean {
+    return this._config.quick_add === true && this._persons.some((p) => this._personCanCreate(p));
+  }
+
+  private _quickButton() {
+    return html`<button
+      class="searchbtn quickbtn"
+      aria-label=${this._t("quick_add")}
+      title=${this._t("quick_add")}
+      aria-expanded=${this._quickOpen ? "true" : "false"}
+      @click=${() => (this._quickOpen ? this._closeQuick() : this._openQuick())}
+    >
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+        <path fill="currentColor" d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z" />
+      </svg>
+    </button>`;
+  }
+
+  private async _openQuick(): Promise<void> {
+    this._quickOpen = true;
+    await this.updateComplete;
+    (this.renderRoot.querySelector(".quickbar input") as HTMLInputElement | null)?.focus();
+  }
+
+  private _closeQuick(): void {
+    this._quickOpen = false;
+    this._quickText = "";
+    (this.renderRoot.querySelector(".quickbtn") as HTMLElement | null)?.focus();
+  }
+
+  /** What the sentence means for this board: whose column, which day, which time. */
+  private _quickParse() {
+    const names = this._persons.map((p, i) => this._personName(p, i));
+    const r = parseQuickAdd(this._quickText, names, new Date());
+    const can = (i?: number) => i !== undefined && this._personCanCreate(this._persons[i]);
+    const idx = can(r.person)
+      ? r.person!
+      : this._persons.findIndex((p) => this._personCanCreate(p));
+    return { ...r, idx, date: r.date ?? startOfDay(new Date()) };
+  }
+
+  private _quickBar() {
+    const text = this._quickText.trim();
+    const r = text ? this._quickParse() : undefined;
+    const preview = r
+      ? [
+          this._personName(this._persons[r.idx], r.idx),
+          r.date.toLocaleDateString(this.hass.locale?.language || undefined, {
+            weekday: "short",
+            day: "numeric",
+            month: "short",
+          }),
+          r.startMin !== undefined
+            ? formatTime(this.hass, new Date(2000, 0, 1, 0, r.startMin))
+            : this._t("all_day"),
+          r.repeat ? this._t(`repeat_${r.repeat.toLowerCase()}`) : "",
+          r.title || "…",
+        ]
+          .filter(Boolean)
+          .join(" · ")
+      : this._t("quick_hint");
+    return html`<form
+      class="searchbar quickbar"
+      @submit=${(e: Event) => {
+        e.preventDefault();
+        this._quickGo();
+      }}
+    >
+      <input
+        .value=${this._quickText}
+        placeholder=${this._t("quick_ph")}
+        aria-label=${this._t("quick_add")}
+        aria-describedby="quickpreview"
+        @input=${(e: Event) => (this._quickText = (e.target as HTMLInputElement).value)}
+        @keydown=${(e: KeyboardEvent) => {
+          if (e.key === "Escape") {
+            e.preventDefault();
+            this._closeQuick();
+          }
+        }}
+      />
+      <span class="searchcount quickpreview" id="quickpreview" role="status">${preview}</span>
+      <button
+        class="searchclose"
+        type="button"
+        aria-label=${this._t("search_close")}
+        @click=${this._closeQuick}
+      >
+        ×
+      </button>
+    </form>`;
+  }
+
+  /** Enter: the usual new-event dialog, filled in, to check and save. */
+  private _quickGo(): void {
+    if (!this._quickText.trim()) return;
+    const r = this._quickParse();
+    if (r.idx < 0) return;
+    const allDay = r.startMin === undefined;
+    const init: Partial<DialogState> = { summary: r.title, repeat: r.repeat, allDay };
+    if (allDay) {
+      init.start = toLocalDate(r.date);
+      init.end = toLocalDate(r.date);
+    }
+    this._quickOpen = false;
+    this._quickText = "";
+    this._openCreateAt(r.idx, r.date, r.startMin, init);
   }
 
   private _hiddenMsg = "";
@@ -4631,10 +4748,19 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
   }
 
   private _openCreate(idx: number, day: number, startMin?: number): void {
+    this._openCreateAt(idx, startOfDay(this._dateForDay(day)), startMin);
+  }
+
+  /** The new-event dialog for a person on a date; `init` fills fields (quick add). */
+  private _openCreateAt(
+    idx: number,
+    base: Date,
+    startMin?: number,
+    init: Partial<DialogState> = {},
+  ): void {
     const p = this._persons[idx];
     const writable = this._writableCals(p);
     if (writable.length === 0) return;
-    const base = startOfDay(this._dateForDay(day));
     const sMin = startMin ?? Math.max(this._startMin, 9 * 60);
     // wall-clock minutes, not ms after midnight: on the day the clocks change
     // that would propose 8:00 or 10:00 for a 9:00 slot
@@ -4657,6 +4783,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
       recurrenceRange: "",
       repeat: "",
       repeatUntil: "",
+      ...init,
     };
   }
 
@@ -5961,6 +6088,11 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
       font-size: 12px;
       color: var(--fb-small-text);
       white-space: nowrap;
+    }
+    .quickpreview {
+      white-space: normal;
+      max-width: 45%;
+      text-align: right;
     }
     .searchclose {
       flex: none;

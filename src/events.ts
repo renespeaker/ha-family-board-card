@@ -729,3 +729,265 @@ export function matchesQuery(query: string, texts: Array<string | undefined>): b
   const hay = foldFlag(texts.filter(Boolean).join(" \n "));
   return words.every((w) => hay.includes(w));
 }
+
+/* ---- quick add: "Ben Fußball Samstag 11 Uhr" ------------------------- */
+
+export interface QuickAdd {
+  /** Index into `names` of the first person mentioned, if any. */
+  person?: number;
+  title: string;
+  /** The day, at midnight; undefined when the sentence names none. */
+  date?: Date;
+  /** Start in wall-clock minutes; undefined = all-day. */
+  startMin?: number;
+  repeat: RepeatFreq;
+}
+
+const QA_WEEKDAYS: Array<[RegExp, number]> = [
+  [/^(sonntag|sonntags|so|sunday|sundays|sun)$/, 0],
+  [/^(montag|montags|mo|monday|mondays|mon)$/, 1],
+  [/^(dienstag|dienstags|di|tuesday|tuesdays|tue|tues)$/, 2],
+  [/^(mittwoch|mittwochs|mi|wednesday|wednesdays|wed)$/, 3],
+  [/^(donnerstag|donnerstags|do|thursday|thursdays|thu|thurs)$/, 4],
+  [/^(freitag|freitags|fr|friday|fridays|fri)$/, 5],
+  [/^(samstag|samstags|sa|sonnabend|saturday|saturdays|sat)$/, 6],
+];
+/** Short forms ("so", "do", "mo") are ordinary words too; only count them after "am"/"on"/"jeden". */
+const QA_SHORT = new Set([
+  "so",
+  "mo",
+  "di",
+  "mi",
+  "do",
+  "fr",
+  "sa",
+  "sun",
+  "mon",
+  "tue",
+  "wed",
+  "thu",
+  "fri",
+  "sat",
+]);
+const QA_FILLER = new Set([
+  "um",
+  "am",
+  "an",
+  "ab",
+  "at",
+  "on",
+  "the",
+  "der",
+  "den",
+  "die",
+  "das",
+  "von",
+  "from",
+  "for",
+]);
+
+function qaWeekday(word: string): number | undefined {
+  for (const [re, d] of QA_WEEKDAYS) if (re.test(word)) return d;
+  return undefined;
+}
+
+/**
+ * Read a short sentence into a new event: a person from `names`, a day
+ * (heute / morgen / übermorgen, today / tomorrow, a weekday, "8.1." or
+ * "2027-01-08"), a time ("11 Uhr", "11:30", "3pm", "15h") and a repeat
+ * ("jeden Dienstag", "alle 2 Wochen", "täglich", "every other week" …).
+ * Whatever is left is the title. Pure: `now` decides what "morgen" means.
+ * German and English words; nothing leaves the board.
+ */
+export function parseQuickAdd(text: string, names: string[], now: Date): QuickAdd {
+  const today = new Date(now);
+  today.setHours(0, 0, 0, 0);
+  const out: QuickAdd = { title: "", repeat: "" };
+  // tokens keep their original spelling for the title; matching uses the folded form
+  const toks = text.trim().split(/\s+/).filter(Boolean);
+  const fold = (w: string) => foldFlag(w).replace(/[.,;:!?]+$/, "");
+  const drop = new Set<number>();
+
+  // people: the first name mentioned decides the column. In "Lina und Zoé
+  // Kino" the "und" goes and the second name stays in the title ("Zoé Kino").
+  const folded = names.map((n) => foldFlag(n.trim()));
+  for (let i = 0; i < toks.length && out.person === undefined; i++) {
+    const k = folded.findIndex((n) => n && n === fold(toks[i]).replace(/['’]s$/, ""));
+    if (k < 0) continue;
+    out.person = k;
+    drop.add(i);
+    if (/^(und|and|&|\+)$/.test(fold(toks[i + 1] ?? ""))) drop.add(i + 1);
+  }
+
+  const take = (i: number, n = 1) => {
+    for (let k = 0; k < n; k++) drop.add(i + k);
+  };
+  let weekday: number | undefined;
+  let next = false;
+
+  for (let i = 0; i < toks.length; i++) {
+    if (drop.has(i) || !toks[i]) continue;
+    const w = fold(toks[i]);
+    const w1 = toks[i + 1] ? fold(toks[i + 1]) : "";
+    const w2 = toks[i + 2] ? fold(toks[i + 2]) : "";
+
+    // repeat
+    if (
+      (w === "alle" || w === "every") &&
+      /^(2|zwei|two)$/.test(w1) &&
+      /^(wochen|weeks)$/.test(w2)
+    ) {
+      out.repeat = "BIWEEKLY";
+      take(i, 3);
+      continue;
+    }
+    if (w === "every" && w1 === "other" && w2 === "week") {
+      out.repeat = "BIWEEKLY";
+      take(i, 3);
+      continue;
+    }
+    if (w === "alle" && w1 === "14" && w2 === "tage") {
+      out.repeat = "BIWEEKLY";
+      take(i, 3);
+      continue;
+    }
+    if (
+      /^(taglich|daily)$/.test(w) ||
+      ((w === "jeden" || w === "every") && /^(tag|day)$/.test(w1))
+    ) {
+      out.repeat = "DAILY";
+      take(i, w === "jeden" || w === "every" ? 2 : 1);
+      continue;
+    }
+    if (
+      /^(wochentlich|weekly)$/.test(w) ||
+      ((w === "jede" || w === "every") && /^(woche|week)$/.test(w1))
+    ) {
+      out.repeat = "WEEKLY";
+      take(i, w === "jede" || w === "every" ? 2 : 1);
+      continue;
+    }
+    if (
+      /^(monatlich|monthly)$/.test(w) ||
+      ((w === "jeden" || w === "every") && /^(monat|month)$/.test(w1))
+    ) {
+      out.repeat = "MONTHLY";
+      take(i, w === "jeden" || w === "every" ? 2 : 1);
+      continue;
+    }
+    if (
+      /^(jahrlich|yearly|annually)$/.test(w) ||
+      ((w === "jedes" || w === "every") && /^(jahr|year)$/.test(w1))
+    ) {
+      out.repeat = "YEARLY";
+      take(i, w === "jedes" || w === "every" ? 2 : 1);
+      continue;
+    }
+    if ((w === "jeden" || w === "every") && qaWeekday(w1) !== undefined) {
+      if (out.repeat === "") out.repeat = "WEEKLY";
+      weekday = qaWeekday(w1);
+      take(i, 2);
+      continue;
+    }
+    // "dienstags" alone also means every Tuesday
+    if (/^(montags|dienstags|mittwochs|donnerstags|freitags|samstags|sonntags)$/.test(w)) {
+      if (out.repeat === "") out.repeat = "WEEKLY";
+      weekday = qaWeekday(w);
+      take(i);
+      continue;
+    }
+
+    // day
+    if (w === "heute" || w === "today") {
+      out.date = new Date(today);
+      take(i);
+      continue;
+    }
+    if (w === "ubermorgen" || (w === "day" && w1 === "after" && w2 === "tomorrow")) {
+      out.date = addDays(today, 2);
+      take(i, w === "day" ? 3 : 1);
+      continue;
+    }
+    if (w === "morgen" || w === "tomorrow") {
+      // "morgen früh" is still tomorrow
+      out.date = addDays(today, 1);
+      take(i);
+      continue;
+    }
+    if (
+      (w === "nachsten" || w === "nachste" || w === "next" || w === "kommenden") &&
+      qaWeekday(w1) !== undefined
+    ) {
+      weekday = qaWeekday(w1);
+      next = true;
+      take(i, 2);
+      continue;
+    }
+    const wd = qaWeekday(w);
+    const prev = i > 0 ? fold(toks[i - 1]) : "";
+    if (wd !== undefined && (!QA_SHORT.has(w) || prev === "am" || prev === "on")) {
+      weekday = wd;
+      take(i);
+      continue;
+    }
+    let m = w.match(/^(\d{1,2})\.(\d{1,2})\.?(\d{2,4})?$/);
+    if (m) {
+      const y = m[3]
+        ? m[3].length === 2
+          ? 2000 + Number(m[3])
+          : Number(m[3])
+        : today.getFullYear();
+      let d = new Date(y, Number(m[2]) - 1, Number(m[1]));
+      if (!m[3] && d < today) d = new Date(y + 1, Number(m[2]) - 1, Number(m[1]));
+      if (d.getMonth() === Number(m[2]) - 1) {
+        out.date = d;
+        take(i);
+        continue;
+      }
+    }
+    m = w.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (m) {
+      out.date = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+      take(i);
+      continue;
+    }
+
+    // time
+    m = w.match(/^(\d{1,2})(?:[:.](\d{2}))?(am|pm|h)?$/);
+    const unit = w1 === "uhr" || w1 === "h" || w1 === "am" || w1 === "pm" || w1 === "o'clock";
+    if (m && (m[2] || m[3] || unit || prev === "um" || prev === "at")) {
+      let h = Number(m[1]);
+      const min = Number(m[2] ?? 0);
+      const ampm = m[3] === "am" || m[3] === "pm" ? m[3] : w1 === "am" || w1 === "pm" ? w1 : "";
+      if (ampm === "pm" && h < 12) h += 12;
+      if (ampm === "am" && h === 12) h = 0;
+      if (h < 24 && min < 60) {
+        out.startMin = h * 60 + min;
+        take(i, unit ? 2 : 1);
+        continue;
+      }
+    }
+  }
+
+  if (weekday !== undefined && !out.date) {
+    let ahead = (weekday - today.getDay() + 7) % 7;
+    if (next && ahead === 0) ahead = 7;
+    out.date = addDays(today, ahead);
+  }
+  if (!out.date && (out.startMin !== undefined || out.repeat)) out.date = new Date(today);
+
+  const rest = toks.filter((t, i) => t && !drop.has(i));
+  // filler words at the edges ("um", "am", "at") are left-overs, not title
+  while (rest.length && QA_FILLER.has(fold(rest[rest.length - 1]))) rest.pop();
+  while (rest.length && QA_FILLER.has(fold(rest[0]))) rest.shift();
+  out.title = rest
+    .filter(
+      (t, i, a) =>
+        !(QA_FILLER.has(fold(t)) && i > 0 && i < a.length - 1 && /^(um|at|ab)$/.test(fold(t))),
+    )
+    .join(" ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (out.title) out.title = out.title[0].toUpperCase() + out.title.slice(1);
+  return out;
+}

@@ -26,6 +26,7 @@ import {
   dragTimes,
   DAY_MS,
   BoardEvent,
+  parseQuickAdd,
 } from "./events";
 
 // A Monday at local midnight for deterministic week math.
@@ -780,5 +781,97 @@ describe("afterPrefix / claimsFor", () => {
     expect(afterAnyPrefix("B: Sport", flags)).toBeNull();
     expect(afterAnyPrefix("Rita kommt", "R")).toBeNull();
     expect(afterAnyPrefix("anything", undefined)).toBeNull();
+  });
+});
+
+describe("parseQuickAdd", () => {
+  const names = ["Zoé", "Lina", "Ben", "Mia"];
+  const fri = new Date(2026, 8, 11, 10, 20); // Friday
+  const day = (d: Date | undefined) =>
+    d
+      ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
+      : "";
+  const q = (t: string) => {
+    const r = parseQuickAdd(t, names, fri);
+    return { ...r, date: day(r.date) };
+  };
+
+  it("reads person, weekday and time", () => {
+    expect(q("Ben Fußball Samstag 11 Uhr")).toEqual({
+      person: 2,
+      title: "Fußball",
+      date: "2026-09-12",
+      startMin: 660,
+      repeat: "",
+    });
+  });
+
+  it("knows heute, morgen and übermorgen, and today/tomorrow", () => {
+    expect(q("Zahnarzt heute 9:15").date).toBe("2026-09-11");
+    expect(q("Mia Schwimmen morgen 17:30")).toMatchObject({
+      person: 3,
+      date: "2026-09-12",
+      startMin: 1050,
+    });
+    expect(q("Oma übermorgen").date).toBe("2026-09-13");
+    expect(q("dentist tomorrow at 3pm")).toMatchObject({
+      title: "Dentist",
+      date: "2026-09-12",
+      startMin: 900,
+    });
+  });
+
+  it("takes the weekday from today on, and next week for 'nächsten'", () => {
+    expect(q("Markt Freitag").date).toBe("2026-09-11");
+    expect(q("Markt nächsten Freitag").date).toBe("2026-09-18");
+    expect(q("Elternabend Montag 19:30").date).toBe("2026-09-14");
+  });
+
+  it("reads dates, rolling a past one into next year", () => {
+    expect(q("Zoé Zahnarzt 8.1. 9:15")).toMatchObject({
+      person: 0,
+      date: "2027-01-08",
+      startMin: 555,
+    });
+    expect(q("Fest 24.12.2026").date).toBe("2026-12-24");
+    expect(q("Fest 2026-10-03").date).toBe("2026-10-03");
+    expect(q("Quatsch 31.2.").date).toBe("");
+  });
+
+  it("reads repeats", () => {
+    expect(q("Mia Schwimmen jeden Dienstag 17:30")).toMatchObject({
+      title: "Schwimmen",
+      repeat: "WEEKLY",
+      date: "2026-09-15",
+    });
+    expect(q("Müll alle 2 Wochen Freitag")).toMatchObject({ title: "Müll", repeat: "BIWEEKLY" });
+    expect(q("bins every other week")).toMatchObject({ title: "Bins", repeat: "BIWEEKLY" });
+    expect(q("Ben Training dienstags 18 Uhr")).toMatchObject({
+      repeat: "WEEKLY",
+      date: "2026-09-15",
+    });
+    expect(q("Tabletten täglich 8 Uhr").repeat).toBe("DAILY");
+  });
+
+  it("keeps a second name in the title", () => {
+    expect(q("Lina und Zoé Kino morgen 20 Uhr")).toMatchObject({ person: 1, title: "Zoé Kino" });
+  });
+
+  it("does not take ordinary words for weekdays or times", () => {
+    // "do" (Thursday) and "so" are German words; a bare number is no time
+    expect(q("So ein Tag")).toMatchObject({ title: "So ein Tag", date: "" });
+    expect(q("3 Kuchen backen").title).toBe("3 Kuchen backen");
+    expect(q("3 Kuchen backen").startMin).toBeUndefined();
+    expect(q("Arzt am Do 10 Uhr")).toMatchObject({
+      title: "Arzt",
+      date: "2026-09-17",
+      startMin: 600,
+    });
+  });
+
+  it("is all-day without a time, and has no date without a day", () => {
+    expect(q("Ben Ausflug Samstag").date).toBe("2026-09-12");
+    expect(q("Ben Ausflug Samstag").startMin).toBeUndefined();
+    expect(q("Ben irgendwas")).toMatchObject({ person: 2, title: "Irgendwas", date: "" });
   });
 });

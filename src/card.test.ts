@@ -1327,6 +1327,95 @@ describe("checking tasks off (task_check) and the overdue counter", () => {
   });
 });
 
+describe("quick add (quick_add)", () => {
+  const persons = [
+    { name: "Mia", calendar: "calendar.mia" },
+    { name: "Ben", calendar: "calendar.ben" },
+  ];
+  const cfg: Partial<FamilyBoardConfig> = {
+    persons,
+    view: "day",
+    views: ["day"],
+    start_hour: 7,
+    end_hour: 20,
+    quick_add: true,
+  };
+  const opts = {
+    calendars: { "calendar.mia": [], "calendar.ben": [] },
+    writable: ["calendar.mia", "calendar.ben"],
+  };
+  const settle = async (el: { updateComplete: Promise<unknown> }) => {
+    for (let i = 0; i < 4; i++) {
+      await vi.advanceTimersByTimeAsync(0);
+      await el.updateComplete;
+    }
+  };
+  const type = async (m: Awaited<ReturnType<typeof mount>>, text: string) => {
+    (m.root.querySelector(".quickbtn") as HTMLButtonElement).click();
+    await settle(m.el as unknown as { updateComplete: Promise<unknown> });
+    const input = m.root.querySelector<HTMLInputElement>(".quickbar input")!;
+    input.value = text;
+    input.dispatchEvent(new Event("input"));
+    await settle(m.el as unknown as { updateComplete: Promise<unknown> });
+  };
+
+  it("has no button without the option or without a writable calendar", async () => {
+    const off = await mount({ ...cfg, quick_add: false }, opts);
+    expect(off.root.querySelector(".quickbtn")).toBeNull();
+    const ro = await mount(cfg, { calendars: opts.calendars });
+    expect(ro.root.querySelector(".quickbtn")).toBeNull();
+  });
+
+  it("previews what it understood while typing", async () => {
+    const m = await mount(cfg, opts);
+    await type(m, "Ben Fußball Samstag 11 Uhr");
+    expect(m.root.querySelector(".quickpreview")?.textContent).toBe(
+      "Ben · Sa., 12. Sept. · 11:00 · Fußball",
+    );
+  });
+
+  it("opens the new-event dialog filled in, and saves into that person's calendar", async () => {
+    const m = await mount(cfg, opts);
+    await type(m, "Ben Training jeden Dienstag 18 Uhr");
+    m.root
+      .querySelector<HTMLFormElement>(".quickbar")!
+      .dispatchEvent(new Event("submit", { cancelable: true }));
+    await settle(m.el as unknown as { updateComplete: Promise<unknown> });
+    expect(m.root.querySelector(".quickbar")).toBeNull();
+    expect(m.root.querySelector<HTMLInputElement>(".dialog input[type=text]")!.value).toBe(
+      "Training",
+    );
+    m.root.querySelector<HTMLButtonElement>(".dialog button.primary")!.click();
+    await vi.advanceTimersByTimeAsync(0);
+    const create = m.wsCalls.find((c) => c.type === "calendar/event/create") as {
+      entity_id: string;
+      event: Record<string, string>;
+    };
+    expect(create.entity_id).toBe("calendar.ben");
+    expect(create.event.summary).toBe("Training");
+    expect(create.event.rrule).toBe("FREQ=WEEKLY");
+    expect(new Date(create.event.dtstart).getDay()).toBe(2);
+    expect(new Date(create.event.dtstart).getHours()).toBe(18);
+  });
+
+  it("makes an all-day event when no time is given", async () => {
+    const m = await mount(cfg, opts);
+    await type(m, "Mia Ausflug morgen");
+    m.root
+      .querySelector<HTMLFormElement>(".quickbar")!
+      .dispatchEvent(new Event("submit", { cancelable: true }));
+    await settle(m.el as unknown as { updateComplete: Promise<unknown> });
+    m.root.querySelector<HTMLButtonElement>(".dialog button.primary")!.click();
+    await vi.advanceTimersByTimeAsync(0);
+    const create = m.wsCalls.find((c) => c.type === "calendar/event/create") as {
+      entity_id: string;
+      event: Record<string, string>;
+    };
+    expect(create.entity_id).toBe("calendar.mia");
+    expect(create.event.dtstart).toBe("2026-09-12");
+  });
+});
+
 describe("lists side by side (lists)", () => {
   const cfg: Partial<FamilyBoardConfig> = {
     view: "day",
