@@ -10,6 +10,7 @@ interface PersonConfig {
   title_prefix?: string | string[];
   claim_prefix?: string | string[];
   name?: string;
+  tasks?: string | string[];
   person?: string;
   calendar?: string | string[];
   color?: string;
@@ -136,6 +137,9 @@ export class FamilyBoardCardEditor extends LitElement implements LovelaceCardEdi
     const hasDay = views.includes("day");
     const hasTimeline = views.includes("timeline");
     const hasWeek = views.includes("week");
+    const hasTasks = (this._persons ?? []).some((p) =>
+      Array.isArray(p.tasks) ? p.tasks.length > 0 : !!p.tasks,
+    );
 
     const layout: unknown[] = [];
     if (hasDay || hasTimeline) {
@@ -310,6 +314,13 @@ export class FamilyBoardCardEditor extends LitElement implements LovelaceCardEdi
       group(this._t("g_looks"), "mdi:palette", [
         { name: "show_focus", selector: { boolean: {} } },
         { name: "show_search", selector: { boolean: {} } },
+        // checking off and the overdue count only mean something with task lists
+        ...(hasTasks
+          ? [
+              { name: "task_check", selector: { boolean: {} } },
+              { name: "show_overdue", selector: { boolean: {} } },
+            ]
+          : []),
         { name: "show_alerts", selector: { boolean: {} } },
         {
           name: "late_warning",

@@ -133,6 +133,8 @@ export interface FamilyBoardConfig extends LovelaceCardConfig {
   style?: StyleName; // ready-made look: classic (default), planner, blueprint, aurora, concrete, night, contrast, clear
   ha_theme?: string; // an installed Home Assistant theme for this card only
   show_search?: boolean; // a search button: show only events matching a text. default false
+  task_check?: boolean; // tasks get a box to check them off right on the board. default false
+  show_overdue?: boolean; // "3 overdue" next to the title while tasks are overdue. default false
   palette?: string; // person colours: default, pastel, vivid, earth, colorblind
   accent_color?: string; // highlight colour (selected tab, today); default: the theme's
   now_color?: string; // colour of the now line; default: the theme's error colour
@@ -1289,7 +1291,8 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
         const overdue = deadline.getTime() < now.getTime();
         const onThisDay =
           deadline.getTime() >= dayStart.getTime() && deadline.getTime() < dayEnd.getTime();
-        if (!onThisDay && !(overdue && isToday)) continue;
+        // overdue ones live on today only, not also on the day they were due
+        if (overdue ? !isToday : !onThisDay) continue;
         out.push({
           personIdx: idx,
           entity,
@@ -2535,6 +2538,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
           <div class="titlewrap">
             <div class="title">${title}</div>
             ${this._config.show_search ? this._searchButton() : nothing}
+            ${this._config.show_overdue ? this._overduePill() : nothing}
           </div>
           ${
             this._enabledViews.length > 1
@@ -2591,7 +2595,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
       </ha-card>
       ${this._dialog ? this._renderDialog() : nothing}
       ${this._pingFor !== undefined ? this._renderPing() : nothing}
-      ${this._toast ? html`<div class="toast" role="status">${this._toast}</div>` : nothing}
+      ${this._toast ? this._renderToast() : nothing}
     `;
   }
 
@@ -2754,6 +2758,21 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
   private _taskChip(t: BoardTask) {
     const time = t.allDayDue ? "" : formatTime(this.hass, t.due);
     const label = t.overdue ? this._t("task_overdue") : this._t("task_due");
+    if (this._config.task_check) {
+      // two buttons side by side: the box checks off, the text opens the item
+      return html`
+        <div
+          class="taskchip checkable ${t.overdue ? "overdue" : ""}"
+          title="${t.summary} · ${label}${time ? ` ${time}` : ""}"
+        >
+          ${this._taskCheckBox(t)}
+          <button class="taskopen" @click=${(e: Event) => this._openTask(e, t)}>
+            <span class="tasktext">${t.summary}</span>
+            ${time ? html`<span class="tasktime">${time}</span>` : nothing}
+          </button>
+        </div>
+      `;
+    }
     return html`
       <div
         class="taskchip ${t.overdue ? "overdue" : ""}"
@@ -2773,6 +2792,75 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
         ${time ? html`<span class="tasktime">${time}</span>` : nothing}
       </div>
     `;
+  }
+
+  /** The box that checks a task off (task_check). */
+  private _taskCheckBox(t: BoardTask) {
+    return html`<button
+      class="taskbox check"
+      aria-label="${this._t("task_check")}: ${t.summary}"
+      title=${this._t("task_check")}
+      @click=${(e: Event) => {
+        e.stopPropagation();
+        this._checkTask(t, true);
+      }}
+    >
+      ${t.overdue ? "!" : nothing}
+    </button>`;
+  }
+
+  private _openTask(e: Event, t: BoardTask): void {
+    e.stopPropagation();
+    this._moreInfo(t.entity);
+  }
+
+  /**
+   * Check a task off (or back on, for undo). The board shows the result at
+   * once; if Home Assistant refuses, the item comes back and a toast says so.
+   */
+  private async _checkTask(t: BoardTask, done: boolean): Promise<void> {
+    const status = done ? "completed" : "needs_action";
+    this._setTaskStatus(t.entity, t.uid, status);
+    try {
+      await this.hass.callService("todo", "update_item", {
+        entity_id: t.entity,
+        item: t.uid,
+        status,
+      });
+      if (done) {
+        this._showToast(this._t("task_done").replace("{task}", t.summary), {
+          label: this._t("undo"),
+          run: () => this._checkTask(t, false),
+        });
+      }
+    } catch (_e) {
+      this._setTaskStatus(t.entity, t.uid, done ? "needs_action" : "completed");
+      this._showToast(this._t("save_failed"));
+    }
+  }
+
+  private _setTaskStatus(entity: string, uid: string, status: TodoItem["status"]): void {
+    const items = this._tasks[entity];
+    if (!items) return;
+    this._tasks = {
+      ...this._tasks,
+      [entity]: items.map((i) => (i.uid === uid ? { ...i, status } : i)),
+    };
+  }
+
+  /** "3 overdue" next to the title (show_overdue); nothing while all is done. */
+  private _overduePill() {
+    const today = new Date();
+    const overdue = this._persons.flatMap((_p, i) =>
+      this._tasksFor(i, today).filter((t) => t.overdue),
+    );
+    if (overdue.length === 0) return nothing;
+    return html`<span
+      class="overdue-pill"
+      role="status"
+      title=${overdue.map((t) => t.summary).join(", ")}
+      >${this._t("overdue_count").replace("{n}", String(overdue.length))}</span
+    >`;
   }
 
   private _renderFocus() {
@@ -3693,6 +3781,32 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
   private _agendaTask(t: BoardTask) {
     const person = this._persons[t.personIdx];
     const c = personColor(person, t.personIdx, this._palette);
+    const time = html`<span class="agenda-time"
+      >${t.allDayDue ? this._t("all_day") : formatTime(this.hass, t.due)}</span
+    >`;
+    const meta = html`<span class="agenda-meta"
+      >${this._personName(person, t.personIdx)} ·
+      ${t.overdue ? this._t("task_overdue") : this._t("task_due")}</span
+    >`;
+    if (this._config.task_check) {
+      return html`
+        <div class="agenda-row task checkable ${t.overdue ? "overdue" : ""}">
+          ${time}
+          <span class="agenda-bar" style="background:${c}"></span>
+          <span class="agenda-main">
+            <span class="agenda-title"
+              >${this._taskCheckBox(t)}<button
+                class="taskopen"
+                @click=${(e: Event) => this._openTask(e, t)}
+              >
+                ${t.summary}
+              </button></span
+            >
+            ${meta}
+          </span>
+        </div>
+      `;
+    }
     return html`
       <div
         class="agenda-row task ${t.overdue ? "overdue" : ""}"
@@ -3706,16 +3820,11 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
           }
         }}
       >
-        <span class="agenda-time"
-          >${t.allDayDue ? this._t("all_day") : formatTime(this.hass, t.due)}</span
-        >
+        ${time}
         <span class="agenda-bar" style="background:${c}"></span>
         <span class="agenda-main">
           <span class="agenda-title">${t.overdue ? "! " : "\u2713 "}${t.summary}</span>
-          <span class="agenda-meta"
-            >${this._personName(person, t.personIdx)} ·
-            ${t.overdue ? this._t("task_overdue") : this._t("task_due")}</span
-          >
+          ${meta}
         </span>
       </div>
     `;
@@ -3869,6 +3978,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
   /* ---- companion app: status, pings, wall messages, pin board ---- */
   @state() private _pingFor?: number;
   @state() private _toast = "";
+  @state() private _toastAction?: { label: string; run: () => void };
   private _toastTimer?: number;
   @state() private _presence: Record<string, PresenceSpan[]> = {};
   private _presenceKey = "";
@@ -4013,11 +4123,35 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
     }
   }
 
-  private _showToast(text: string): void {
+  private _showToast(text: string, action?: { label: string; run: () => void }): void {
     this._toast = text;
+    this._toastAction = action;
     if (this._toastTimer) clearTimeout(this._toastTimer);
-    this._toastTimer = window.setTimeout(() => (this._toast = ""), 3500);
+    // a toast with a button stays a little longer, so there is time to reach it
+    this._toastTimer = window.setTimeout(
+      () => {
+        this._toast = "";
+        this._toastAction = undefined;
+      },
+      action ? 6000 : 3500,
+    );
   }
+
+  private _renderToast() {
+    const a = this._toastAction;
+    const btn = a
+      ? html`<button class="toastbtn" @click=${this._runToastAction}>${a.label}</button>`
+      : nothing;
+    return html`<div class="toast" role="status">${this._toast}${btn}</div>`;
+  }
+
+  private _runToastAction = (): void => {
+    const action = this._toastAction;
+    this._toast = "";
+    this._toastAction = undefined;
+    if (this._toastTimer) clearTimeout(this._toastTimer);
+    action?.run();
+  };
 
   private _renderPing() {
     const i = this._pingFor!;
@@ -4700,7 +4834,9 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
                           (e.target as HTMLSelectElement).value as RepeatFreq,
                         )}
                     >
-                      ${(["", "DAILY", "WEEKLY", "MONTHLY", "YEARLY"] as RepeatFreq[]).map(
+                      ${(
+                        ["", "DAILY", "WEEKLY", "BIWEEKLY", "MONTHLY", "YEARLY"] as RepeatFreq[]
+                      ).map(
                         (f) =>
                           html`<option value=${f} ?selected=${d.repeat === f}>
                             ${this._t(`repeat_${f.toLowerCase() || "none"}`)}
@@ -5917,6 +6053,87 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
+    }
+    /* task_check: a real box to tap, big enough for a finger on the wall */
+    .taskchip.checkable {
+      cursor: default;
+      padding: 0 6px 0 0;
+    }
+    .taskopen {
+      all: unset;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      flex: 1 1 auto;
+      min-width: 0;
+      min-height: 26px;
+      cursor: pointer;
+    }
+    .taskopen:focus-visible,
+    .taskbox.check:focus-visible,
+    .toastbtn:focus-visible {
+      outline: 2px solid var(--fb-accent, var(--primary-color));
+      outline-offset: 1px;
+    }
+    .taskbox.check {
+      all: unset;
+      box-sizing: border-box;
+      flex: 0 0 auto;
+      width: 18px;
+      height: 18px;
+      margin: 4px 2px 4px 5px;
+      border-radius: 4px;
+      border: 1.5px solid currentColor;
+      font-size: 11px;
+      font-weight: 700;
+      line-height: 15px;
+      text-align: center;
+      cursor: pointer;
+      opacity: 0.8;
+      background: var(--card-background-color, #fff);
+    }
+    .taskbox.check:hover {
+      opacity: 1;
+      background: color-mix(in srgb, currentColor 12%, transparent);
+    }
+    .taskchip.overdue .taskbox.check,
+    .agenda-row.overdue .taskbox.check {
+      border-color: var(--warning-color, #ffa600);
+      color: var(--warning-color, #ffa600);
+      opacity: 1;
+    }
+    .agenda-row.checkable .agenda-title {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .agenda-row.checkable .taskbox.check {
+      margin: 0;
+      width: 22px;
+      height: 22px;
+      line-height: 19px;
+    }
+    .agenda-row.checkable .taskopen {
+      display: inline;
+      min-height: 0;
+    }
+    .overdue-pill {
+      flex: 0 0 auto;
+      padding: 2px 10px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 600;
+      white-space: nowrap;
+      color: var(--primary-text-color);
+      background: color-mix(in srgb, var(--warning-color, #ffa600) 22%, transparent);
+      border: 1px solid color-mix(in srgb, var(--warning-color, #ffa600) 60%, transparent);
+    }
+    .toastbtn {
+      all: unset;
+      margin-left: 12px;
+      font-weight: 700;
+      text-decoration: underline;
+      cursor: pointer;
     }
     /* Sticks right below the person header: the board scrolls to the current
        time on load, and an all-day row inside the scroller would be gone

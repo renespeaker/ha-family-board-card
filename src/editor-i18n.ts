@@ -49,6 +49,10 @@ const EN: Dict = {
   l_icon_patterns: "Custom icon rules",
   l_show_focus: "“Now / next” bar",
   l_show_search: "Search button (show only events matching a text)",
+  l_task_check: "Check off tasks on the board",
+  h_task_check: "A box next to each task marks it done in its todo list; a toast offers undo.",
+  l_show_overdue: "Overdue counter next to the title",
+  h_show_overdue: "Shows “3 overdue” while tasks are overdue; hidden when all is done.",
   h_show_search: "Searches title, place, notes and person in the period shown.",
   l_show_alerts: "Day check (double bookings, gaps, nobody home)",
   l_gap_min: "Flag a gap from (min., 0 = off)",
@@ -128,7 +132,7 @@ const EN: Dict = {
   h_drag_drop: "Writable calendars only; drag to move, bottom edge changes the duration",
   h_views: "Which switchers appear at the top",
   h_tasks:
-    "Open tasks due today - and overdue ones - show up as chips. Checking them off stays with your todo app or the Family Task Card",
+    "Open tasks due today - and overdue ones - show up as chips. Check them off on the board with “Check off tasks on the board” under Appearance, or in your todo app",
   h_badges: "Small chips below the person header; click opens details",
   h_color: "Leave empty for the palette color",
   h_hidden: "Column starts collapsed; a click on the header brings it back",
@@ -279,6 +283,12 @@ const DE: Dict = {
   l_icon_patterns: "Eigene Symbol-Regeln",
   l_show_focus: "„Jetzt / als Nächstes“-Leiste",
   l_show_search: "Suchknopf (nur Termine mit einem Text zeigen)",
+  l_task_check: "Aufgaben im Board abhaken",
+  h_task_check:
+    "Ein Kästchen neben jeder Aufgabe hakt sie in ihrer Todo-Liste ab; „Rückgängig“ holt sie zurück.",
+  l_show_overdue: "Zähler „überfällig“ neben dem Titel",
+  h_show_overdue:
+    "Zeigt „3 überfällig“, solange Aufgaben überfällig sind; verschwindet, wenn alles erledigt ist.",
   h_show_search: "Durchsucht Titel, Ort, Notizen und Person im angezeigten Zeitraum.",
   l_show_alerts: "Tages-Check (Doppelbuchung, Lücken, niemand zuhause)",
   l_gap_min: "Lücke melden ab (Min., 0 = aus)",
@@ -359,7 +369,7 @@ const DE: Dict = {
   h_drag_drop: "Nur bei schreibbaren Kalendern; Ziehen verschiebt, unterer Rand ändert die Dauer",
   h_views: "Welche Umschalter oben erscheinen",
   h_tasks:
-    "Heute fällige und überfällige Aufgaben erscheinen als Chips. Abhaken bleibt bei deiner To-do-App bzw. der Family Task Card",
+    "Heute fällige und überfällige Aufgaben erscheinen als Chips. Abhaken geht im Board („Aufgaben im Board abhaken“ unter Aussehen) oder in deiner To-do-App",
   h_badges: "Kleine Chips unter dem Personenkopf; Klick öffnet Details",
   h_color: "Leer lassen für Palettenfarbe",
   h_hidden: "Spalte startet eingeklappt; ein Klick auf den Kopf holt sie zurück",
@@ -506,6 +516,11 @@ const NL: Dict = {
   l_icon_patterns: "Eigen icoonregels",
   l_show_focus: "“Nu / straks”-balk",
   l_show_search: "Zoekknop (alleen afspraken met een tekst tonen)",
+  l_task_check: "Taken afvinken op het bord",
+  h_task_check:
+    "Een vakje naast elke taak vinkt hem af in de takenlijst; „Ongedaan maken” zet hem terug.",
+  l_show_overdue: "Teller „te laat” naast de titel",
+  h_show_overdue: "Toont „3 te laat” zolang taken te laat zijn; verdwijnt als alles klaar is.",
   h_show_search: "Doorzoekt titel, plaats, notities en persoon in de getoonde periode.",
   l_show_alerts: "Dagcheck (dubbele boekingen, gaten, niemand thuis)",
   l_gap_min: "Meld een gat vanaf (min., 0 = uit)",
@@ -590,7 +605,7 @@ const NL: Dict = {
     "Alleen bij schrijfbare agenda's; sleep om te verplaatsen, onderrand wijzigt de duur",
   h_views: "Welke wisselaars bovenaan verschijnen",
   h_tasks:
-    "Openstaande taken voor vandaag – en achterstallige – verschijnen als chips. Afvinken doe je in je taken-app of de Family Task Card",
+    "Openstaande taken voor vandaag – en achterstallige – verschijnen als chips. Afvinken kan op het bord („Taken afvinken op het bord” onder Uiterlijk) of in je taken-app",
   h_badges: "Kleine chips onder de persoonskop; klikken opent details",
   h_color: "Laat leeg voor de paletkleur",
   h_hidden: "Kolom start ingeklapt; een klik op de kop haalt hem terug",
@@ -743,6 +758,12 @@ const FR: Dict = {
   l_icon_patterns: "Règles d'icônes personnalisées",
   l_show_focus: "Barre « En cours / à suivre »",
   l_show_search: "Bouton de recherche (afficher seulement les événements contenant un texte)",
+  l_task_check: "Cocher les tâches sur le tableau",
+  h_task_check:
+    "Une case à côté de chaque tâche la marque comme faite dans sa liste ; « Annuler » la rétablit.",
+  l_show_overdue: "Compteur « en retard » à côté du titre",
+  h_show_overdue:
+    "Affiche « 3 en retard » tant que des tâches sont en retard ; disparaît quand tout est fait.",
   h_show_search:
     "Cherche dans le titre, le lieu, les notes et la personne sur la période affichée.",
   l_show_alerts: "Bilan du jour (doublons, creux, personne à la maison)",
@@ -832,7 +853,7 @@ const FR: Dict = {
     "Calendriers modifiables uniquement ; glisser pour déplacer, bord inférieur pour changer la durée",
   h_views: "Quels sélecteurs apparaissent en haut",
   h_tasks:
-    "Les tâches ouvertes dues aujourd'hui – et en retard – s'affichent en puces. Les cocher se fait dans votre application todo ou la Family Task Card",
+    "Les tâches ouvertes dues aujourd'hui – et en retard – s'affichent en puces. Cochez-les sur le tableau (« Cocher les tâches sur le tableau » sous Apparence) ou dans votre application todo",
   h_badges: "Petites puces sous l'en-tête de la personne ; cliquer ouvre les détails",
   h_color: "Laisser vide pour utiliser la couleur de la palette",
   h_hidden: "La colonne démarre réduite ; un clic sur l'en-tête la rétablit",
@@ -987,6 +1008,12 @@ const ES: Dict = {
   l_icon_patterns: "Reglas de iconos personalizadas",
   l_show_focus: "Barra «Ahora / próximo»",
   l_show_search: "Botón de búsqueda (mostrar solo eventos con un texto)",
+  l_task_check: "Marcar tareas en el panel",
+  h_task_check:
+    "Una casilla junto a cada tarea la marca como hecha en su lista; «Deshacer» la recupera.",
+  l_show_overdue: "Contador de atrasadas junto al título",
+  h_show_overdue:
+    "Muestra «3 atrasadas» mientras haya tareas atrasadas; desaparece cuando todo está hecho.",
   h_show_search: "Busca en título, lugar, notas y persona en el periodo mostrado.",
   l_show_alerts: "Revisión del día (dobles reservas, huecos, nadie en casa)",
   l_gap_min: "Marcar un hueco desde (min, 0 = desactivado)",
@@ -1071,7 +1098,7 @@ const ES: Dict = {
     "Solo calendarios editables; arrastrar para mover, el borde inferior cambia la duración",
   h_views: "Qué selectores aparecen en la parte superior",
   h_tasks:
-    "Las tareas pendientes para hoy – y las atrasadas – aparecen como etiquetas. Marcarlas como completadas se hace en tu app de tareas o en la Family Task Card",
+    "Las tareas pendientes para hoy – y las atrasadas – aparecen como etiquetas. Márcalas en el panel («Marcar tareas en el panel» en Apariencia) o en tu app de tareas",
   h_badges:
     "Pequeñas etiquetas bajo el encabezado de la persona; al hacer clic se abren los detalles",
   h_color: "Dejar vacío para usar el color de la paleta",

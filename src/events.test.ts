@@ -480,6 +480,10 @@ describe("buildRrule", () => {
   });
   it("repeats without end when no last day is given", () => {
     expect(buildRrule("WEEKLY", "", false)).toBe("FREQ=WEEKLY");
+    expect(buildRrule("BIWEEKLY", "", false)).toBe("FREQ=WEEKLY;INTERVAL=2");
+    expect(buildRrule("BIWEEKLY", "2030-05-01", true)).toBe(
+      "FREQ=WEEKLY;INTERVAL=2;UNTIL=20300501",
+    );
   });
   it("ends an all-day series on a plain date", () => {
     expect(buildRrule("YEARLY", "2030-05-01", true)).toBe("FREQ=YEARLY;UNTIL=20300501");

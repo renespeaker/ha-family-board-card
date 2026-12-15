@@ -1139,6 +1139,17 @@ describe("due tasks", () => {
     expect(texts(".agenda-row.task").join(" ")).toContain("Müll rausbringen");
   });
 
+  it("lists an overdue task once, on today, not also on the day it was due", async () => {
+    const { texts } = await mount(
+      { view: "agenda", views: ["agenda"], persons: [{ name: "Anna", tasks: "todo.anna" }] },
+      {
+        todos: { "todo.anna": [task("t1", "Längst fällig", "2026-09-08")] },
+        now: "2026-09-11T10:20:00",
+      },
+    );
+    expect(texts(".agenda-row.task").filter((t) => t.includes("Längst fällig"))).toHaveLength(1);
+  });
+
   it("survives a list that cannot be read", async () => {
     const el = document.createElement("family-board-card") as HTMLElement & {
       setConfig(c: unknown): void;
@@ -1168,6 +1179,105 @@ describe("due tasks", () => {
       await el.updateComplete;
     }
     expect((el.shadowRoot as ShadowRoot).textContent).toContain("Familienplan");
+  });
+});
+
+describe("checking tasks off (task_check) and the overdue counter", () => {
+  const task = (uid: string, summary: string, due: string) => ({
+    uid,
+    summary,
+    status: "needs_action",
+    due,
+  });
+  const base: Partial<FamilyBoardConfig> = {
+    view: "day",
+    views: ["day", "agenda"],
+    start_hour: 7,
+    end_hour: 20,
+    persons: [{ name: "Ben", tasks: "todo.ben" }],
+  };
+  const todos = {
+    "todo.ben": [
+      task("t1", "Zimmer aufräumen", "2026-09-10"),
+      task("t2", "Hausaufgaben", "2026-09-11"),
+    ],
+  };
+  const settle = async (el: { updateComplete: Promise<unknown> }) => {
+    for (let i = 0; i < 4; i++) {
+      await vi.advanceTimersByTimeAsync(0);
+      await el.updateComplete;
+    }
+  };
+
+  it("keeps the old chip (opens the item, no box) unless switched on", async () => {
+    const { root } = await mount(base, { todos });
+    expect(root.querySelectorAll(".taskchip")).toHaveLength(2);
+    expect(root.querySelector(".taskbox.check")).toBeNull();
+    expect(root.querySelector(".overdue-pill")).toBeNull();
+  });
+
+  it("checks a task off in its list, hides it at once and offers undo", async () => {
+    const { el, root, serviceCalls } = await mount({ ...base, task_check: true }, { todos });
+    const boxes = root.querySelectorAll<HTMLButtonElement>(".taskbox.check");
+    expect(boxes).toHaveLength(2);
+    expect(boxes[0].getAttribute("aria-label")).toBe("Abhaken: Zimmer aufräumen");
+    boxes[0].click();
+    await settle(el);
+    expect(serviceCalls).toContainEqual({
+      domain: "todo",
+      service: "update_item",
+      data: { entity_id: "todo.ben", item: "t1", status: "completed" },
+    });
+    expect(root.querySelectorAll(".taskchip")).toHaveLength(1);
+    expect(root.querySelector(".toast")?.textContent).toContain("Erledigt: Zimmer aufräumen");
+    (root.querySelector(".toastbtn") as HTMLButtonElement).click();
+    await settle(el);
+    expect(serviceCalls[serviceCalls.length - 1]).toEqual({
+      domain: "todo",
+      service: "update_item",
+      data: { entity_id: "todo.ben", item: "t1", status: "needs_action" },
+    });
+    expect(root.querySelectorAll(".taskchip")).toHaveLength(2);
+  });
+
+  it("brings the task back when Home Assistant refuses", async () => {
+    const { el, root } = await mount({ ...base, task_check: true }, { todos });
+    (el as unknown as { hass: { callService: () => Promise<void> } }).hass.callService =
+      async () => {
+        throw new Error("nope");
+      };
+    root.querySelector<HTMLButtonElement>(".taskbox.check")!.click();
+    await settle(el);
+    expect(root.querySelectorAll(".taskchip")).toHaveLength(2);
+    expect(root.querySelector(".toast")?.textContent).toBe("Speichern fehlgeschlagen.");
+  });
+
+  it("opens the item from the text, without checking it off", async () => {
+    const { el, root, serviceCalls } = await mount({ ...base, task_check: true }, { todos });
+    const opened: string[] = [];
+    el.addEventListener("hass-more-info", (e) => opened.push((e as CustomEvent).detail.entityId));
+    root.querySelector<HTMLButtonElement>(".taskopen")!.click();
+    await settle(el);
+    expect(opened).toEqual(["todo.ben"]);
+    expect(serviceCalls).toHaveLength(0);
+  });
+
+  it("has a box in the agenda too", async () => {
+    const { el, root, serviceCalls } = await mount(
+      { ...base, view: "agenda", task_check: true },
+      { todos },
+    );
+    root.querySelector<HTMLButtonElement>(".agenda-row.task .taskbox.check")!.click();
+    await settle(el);
+    expect(serviceCalls[0]?.data.status).toBe("completed");
+  });
+
+  it("counts overdue tasks next to the title and drops the count when they are done", async () => {
+    const { el, root } = await mount({ ...base, task_check: true, show_overdue: true }, { todos });
+    expect(root.querySelector(".overdue-pill")?.textContent?.trim()).toBe("1 überfällig");
+    root.querySelector<HTMLButtonElement>(".taskchip.overdue .taskbox.check")!.click();
+    await settle(el);
+    expect(root.querySelector(".overdue-pill")).toBeNull();
   });
 });
 
@@ -1583,6 +1693,24 @@ describe("new recurring events", () => {
     // 18 Dec, end of the day in Berlin (CET) = 22:59:59 UTC
     expect(create.event.rrule).toBe("FREQ=WEEKLY;UNTIL=20261218T225959Z");
     expect(create.event.summary).toBe("Fußball");
+  });
+
+  it("offers every second week and saves it as a weekly rule with interval 2", async () => {
+    const { el, q, wsCalls } = await openDialog();
+    const select = q<HTMLSelectElement>(".dialog select");
+    const opt = [...select.options].find((o) => o.value === "BIWEEKLY");
+    expect(opt?.textContent?.trim()).toBe("Alle 2 Wochen");
+    select.value = "BIWEEKLY";
+    select.dispatchEvent(new Event("change"));
+    q<HTMLInputElement>(".dialog input[type=text]").value = "Müll";
+    q<HTMLInputElement>(".dialog input[type=text]").dispatchEvent(new Event("input"));
+    await el.updateComplete;
+    q<HTMLButtonElement>(".dialog button.primary").click();
+    await vi.advanceTimersByTimeAsync(0);
+    const create = wsCalls.find((c) => c.type === "calendar/event/create") as {
+      event: Record<string, string>;
+    };
+    expect(create.event.rrule).toBe("FREQ=WEEKLY;INTERVAL=2");
   });
 
   it("creates a single event when repeat stays on never", async () => {

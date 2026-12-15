@@ -47,17 +47,18 @@ export function liveToApiEvent(ev: any): any {
   };
 }
 
-export type RepeatFreq = "" | "DAILY" | "WEEKLY" | "MONTHLY" | "YEARLY";
+export type RepeatFreq = "" | "DAILY" | "WEEKLY" | "BIWEEKLY" | "MONTHLY" | "YEARLY";
 
 /**
  * RRULE for a new series: "FREQ=WEEKLY", optionally ending on `until`
+ * ("BIWEEKLY" is every second week: FREQ=WEEKLY;INTERVAL=2)
  * (a local date, "YYYY-MM-DD", inclusive). RFC 5545 wants UNTIL in the same
  * kind as the start: a plain date for all-day events, otherwise a UTC moment -
  * here the end of that local day, so the last occurrence that day still counts.
  */
 export function buildRrule(freq: RepeatFreq, until: string, allDay: boolean): string {
   if (!freq) return "";
-  let rule = `FREQ=${freq}`;
+  let rule = freq === "BIWEEKLY" ? "FREQ=WEEKLY;INTERVAL=2" : `FREQ=${freq}`;
   if (until) {
     if (allDay) {
       rule += `;UNTIL=${until.replace(/-/g, "")}`;
