@@ -1570,6 +1570,14 @@ describe("quick add (quick_add)", () => {
     expect(new Date(create.event.dtstart).getHours()).toBe(18);
   });
 
+  it("keeps the name in the title when that person has no writable calendar", async () => {
+    const m = await mount(cfg, { ...opts, writable: ["calendar.mia"] });
+    await type(m, "Ben Fußball Samstag 11 Uhr");
+    expect(m.root.querySelector(".quickpreview")?.textContent).toBe(
+      "Mia · Sa., 12. Sept. · 11:00 · Ben Fußball",
+    );
+  });
+
   it("makes an all-day event when no time is given", async () => {
     const m = await mount(cfg, opts);
     await type(m, "Mia Ausflug morgen");

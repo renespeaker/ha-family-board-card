@@ -95,8 +95,15 @@ const PHONE = lang === "de"
   : { pins: ["Grandma calls tonight", "Key is with the neighbours", "Gym bag for Mia!"], msg: "Ben: Home at 6:30, traffic on the highway" };
 // task lists (tasks=1): due today, one overdue, one for later in the week
 const TASKS = lang === "de"
-  ? { "todo.ben": [["Zimmer aufräumen", -1], ["Hausaufgaben", 0]], "todo.mia": [["Ranzen packen", 0], ["Flöte üben", 0]] }
-  : { "todo.ben": [["Tidy up room", -1], ["Homework", 0]], "todo.mia": [["Pack school bag", 0], ["Practise flute", 0]] };
+  ? { "todo.ben": [["Zimmer aufräumen", -1], ["Hausaufgaben", 0]], "todo.mia": [["Ranzen packen", 0], ["Flöte üben", 0]],
+      "todo.einkauf": [["Milch"], ["Brot"], ["Äpfel"]], "todo.haushalt": [["Glühbirne Flur"], ["Spülmaschine ausräumen"]] }
+  : { "todo.ben": [["Tidy up room", -1], ["Homework", 0]], "todo.mia": [["Pack school bag", 0], ["Practise flute", 0]],
+      "todo.einkauf": [["Milk"], ["Bread"], ["Apples"]], "todo.haushalt": [["Hallway bulb"], ["Empty dishwasher"]] };
+// meal plan (tasks=1): one dish a day, ingredients in the description
+const MEALS = lang === "de"
+  ? [["Spaghetti Bolognese", "Spaghetti\nHackfleisch\nTomaten"], ["Linsensuppe", "Zutaten:\nLinsen\nKarotten\nWürstchen"], ["Pfannkuchen", "- Mehl\n- Eier\n- Milch"]]
+  : [["Spaghetti bolognese", "- Spaghetti\n- Minced meat\n- Tomatoes"], ["Lentil soup", "Ingredients:\nLentils\nCarrots\nSausages"], ["Pancakes", "- Flour\n- Eggs\n- Milk"]];
+cal["calendar.essen"] = Array.from({length:7},(_,k)=>{ const [s,d]=MEALS[(k+1)%MEALS.length]; return {...A(t-3+k,t-2+k,s), description:d}; });
 const hass = {
   themes:{ darkMode: Q.has("dark"), themes:{
     "Sunset": { "primary-color":"#e8590c", "accent-color":"#e8590c",
@@ -109,7 +116,10 @@ const hass = {
     "person.mia":person("Mia","home",[9,40]),   "person.leon":Q.has("phone")?person("Leon","Kita",[7,30]):person("Leon","home",[-14,0]),
     "todo.pinnwand":{state:"3",attributes:{friendly_name:"Pinnwand"},last_changed:base.toISOString()},
     "todo.ben":{state:"2",attributes:{friendly_name:"Ben"},last_changed:base.toISOString()},
-    "todo.mia":{state:"2",attributes:{friendly_name:"Mia"},last_changed:base.toISOString()},
+    "todo.mia":{state:"2",attributes:{friendly_name:"Mia",supported_features:31},last_changed:base.toISOString()},
+    "todo.einkauf":{state:"3",attributes:{friendly_name:lang==="de"?"Einkauf":"Shopping"},last_changed:base.toISOString()},
+    "todo.haushalt":{state:"2",attributes:{friendly_name:lang==="de"?"Haushalt":"Household"},last_changed:base.toISOString()},
+    "calendar.essen":{state:"off",attributes:{friendly_name:lang==="de"?"Essensplan":"Meal plan",supported_features:0}},
     "input_text.wand":{state:PHONE.msg,attributes:{},last_changed:new Date(Date.now()-8*60000).toISOString()},
     "sensor.ben_home":{state:"24",attributes:{unit_of_measurement:"min"}},
     "calendar.anna":{state:"on",attributes:{friendly_name:"Anna",supported_features:Q.has("writable")?7:0}},
@@ -126,7 +136,7 @@ const hass = {
   callService: async(domain, service, data) => { console.log("service", domain, service, JSON.stringify(data)); },
   callWS: async(msg)=>{
     if (msg.type === "todo/item/list" && TASKS[msg.entity_id])
-      return { items: TASKS[msg.entity_id].map(([summary, d], i) => ({ uid: msg.entity_id + i, summary, status: "needs_action", due: D(t + d) })) };
+      return { items: TASKS[msg.entity_id].map(([summary, d], i) => ({ uid: msg.entity_id + i, summary, status: "needs_action", ...(d === undefined ? {} : { due: D(t + d) }) })) };
     if (msg.type === "todo/item/list")
       return { items: PHONE.pins.map((summary, i) => ({ uid: "pin" + i, summary, status: "needs_action" })) };
     if (msg.type === "history/history_during_period") {
@@ -172,6 +182,10 @@ el.setConfig({
   show_search: Q.has("search"),
   task_check: Q.has("tasks"),
   show_overdue: Q.has("tasks"),
+  lists: Q.has("tasks") ? ["todo.einkauf", "todo.haushalt"] : undefined,
+  meal_calendars: Q.has("tasks") ? "calendar.essen" : undefined,
+  shopping_list: Q.has("tasks") ? "todo.einkauf" : undefined,
+  quick_add: Q.has("tasks"),
   full_height: Q.has("full"),
   pinboard: Q.has("phone") ? "todo.pinnwand" : undefined,
   message_entity: Q.has("phone") ? "input_text.wand" : undefined,

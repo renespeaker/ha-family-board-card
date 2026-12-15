@@ -4252,7 +4252,11 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
     const idx = can(r.person)
       ? r.person!
       : this._persons.findIndex((p) => this._personCanCreate(p));
-    return { ...r, idx, date: r.date ?? startOfDay(new Date()) };
+    // a person without a writable calendar: the event goes to someone who has
+    // one, and the name stays in the title so nothing is lost
+    const title =
+      r.person !== undefined && idx !== r.person ? `${names[r.person]} ${r.title}`.trim() : r.title;
+    return { ...r, title, idx, date: r.date ?? startOfDay(new Date()) };
   }
 
   private _quickBar() {

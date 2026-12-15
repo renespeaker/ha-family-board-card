@@ -192,6 +192,7 @@ export class FamilyBoardCardEditor extends LitElement implements LovelaceCardEdi
         selector: { number: { min: 0, max: 60, step: 1, mode: "box", unit_of_measurement: "min" } },
       },
       { name: "scroll_to_now", selector: { boolean: {} } },
+      { name: "lock", selector: { boolean: {} } },
       { name: "swipe", selector: { boolean: {} } },
       { name: "night_start", selector: { time: {} } },
       { name: "night_end", selector: { time: {} } },
@@ -228,6 +229,13 @@ export class FamilyBoardCardEditor extends LitElement implements LovelaceCardEdi
         name: "family_calendars",
         selector: { entity: { filter: { domain: "calendar" }, multiple: true } },
       },
+      {
+        name: "meal_calendars",
+        selector: { entity: { filter: { domain: "calendar" }, multiple: true } },
+      },
+      ...(cfg.meal_calendars
+        ? [{ name: "shopping_list", selector: { entity: { filter: { domain: "todo" } } } }]
+        : []),
       ...(views.includes("now")
         ? [{ name: "countdowns", selector: { text: { multiple: true } } }]
         : []),
@@ -314,6 +322,8 @@ export class FamilyBoardCardEditor extends LitElement implements LovelaceCardEdi
       group(this._t("g_looks"), "mdi:palette", [
         { name: "show_focus", selector: { boolean: {} } },
         { name: "show_search", selector: { boolean: {} } },
+        { name: "quick_add", selector: { boolean: {} } },
+        { name: "ai_import", selector: { entity: { filter: { domain: "ai_task" } } } },
         // checking off and the overdue count only mean something with task lists
         ...(hasTasks
           ? [
@@ -386,6 +396,7 @@ export class FamilyBoardCardEditor extends LitElement implements LovelaceCardEdi
       group(this._t("g_kiosk"), "mdi:tablet-dashboard", extras),
       group(this._t("g_phone"), "mdi:cellphone-message", [
         { name: "pinboard", selector: { entity: { filter: { domain: "todo" } } } },
+        { name: "lists", selector: { entity: { filter: { domain: "todo" }, multiple: true } } },
         { name: "message_entity", selector: { entity: { filter: { domain: "input_text" } } } },
         ...(cfg.message_entity
           ? [

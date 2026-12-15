@@ -57,7 +57,14 @@ A family calendar — a “who is where, when” board — for [Home Assistant](
 - **Week view** – weekdays as rows, people as columns, compact event chips.
 - **Month view** – classic month grid with colored events per person; clicking a day jumps into the day view.
 - **Agenda / list view** – chronological list of events grouped by day; ideal on a phone.
-- **Due tasks** – optionally the board shows open `todo.*` tasks that are due today or overdue as chips in the all-day row and in the agenda. Works with any todo integration (Apple Reminders, Todoist, Google Tasks, Bring!, local lists) and **needs no second card**; assign no lists and you will never notice the feature. Checking tasks off stays where the task lives.
+- **Due tasks** – optionally the board shows open `todo.*` tasks that are due today or overdue as chips in the all-day row and in the agenda. Works with any todo integration (Apple Reminders, Todoist, Google Tasks, Bring!, local lists) and **needs no second card**; assign no lists and you will never notice the feature.
+- **Tasks on the board** – with `task_check: true` every task gets a box: a tap checks it off in its list, “Undo” brings it back. A “＋ Task” field under each person adds a task for the day shown (into the first of their lists that keeps due dates). `show_overdue: true` shows “2 overdue” next to the title until everything is done. With `auto_icons` tasks get their emoji too – 🦷, 🎒, 🧸 – so children who cannot read yet find theirs.
+- **Lists side by side** – `lists: [todo.shopping, todo.household]` puts any todo lists (Bring!, local, Todoist …) next to each other below the day view: check off with undo, add an item right there.
+- **Meal plan** – `meal_calendars` takes the calendar of your meal plan (the Mealie meal plan calendars or a local calendar). The meal of the day comes first with 🍽; a tap shows the description and the ingredients – bullet lines, or the lines under “Ingredients:”. With `shopping_list: todo.shopping` one tap puts the ingredients that are missing on the list; what is already there is skipped.
+- **New event by sentence** – `quick_add: true` adds a ＋ button: type “Ben football Saturday 11am”, “Mia swimming every Tuesday 5:30pm” or “Dentist Zoé 8.1. 9:15” (German or English) and the usual new-event dialog opens filled in – person, day, time, repeat and title – to check and save. Runs entirely in the card, no AI, no cloud.
+- **Dates from a letter** – `ai_import: ai_task.…` (or `true` for the default AI Task entity) adds a 📄 button: paste a school letter or an e-mail, Home Assistant's AI Task finds the dates, and you tick, assign a person and save. Nothing is saved before you have checked it. Needs an AI Task entity in Home Assistant; the text goes to the AI service you have set up there.
+- **Lock** – `lock: true`: users who are not administrators can look and check off, but cannot create, move, edit or delete events or add tasks. Meant for the tablet in the hallway; lists and the pin board stay open.
+- **Morning briefing** – an automation template sends each person a push every morning: today's events, due tasks, weather and dinner, with a button that checks off the first task (see “Phone and wall tablet”).
 - **Slim header** – `slim_header` moves the weekday buttons onto the navigation line and puts the avatar next to the name: about 40 px less header, more room for the day.
 - **Can start on another day** – `day_offset` shifts the day and timeline views by N days (`1` = tomorrow). Meant for displays that should show the day ahead – an e-paper panel in the hallway, say.
 - **Day check** – optional warning chips above the day and timeline views: one person booked twice, an unsupervised gap between two events (the pick-up!), or everyone out at the same time (“nobody home”). Windows that are already over disappear on their own.
@@ -84,7 +91,7 @@ A family calendar — a “who is where, when” board — for [Home Assistant](
 - **Ready-made designs** – `style: planner | blueprint | aurora | concrete | night | contrast | clear` turns the board into a complete design: a drawn scene behind it (a dotted notebook page, an architect's blueprint, colour clouds behind frosted glass, concrete with a wooden header, a starry sky), its own colours, type and event cards. `clear` is a calm system look – grouped background, inset panels, a translucent header and a segmented view switch – in light and dark, following Home Assistant's mode. No photos are loaded – everything is drawn in a few kilobytes. `palette` picks the person colours (`pastel`, `vivid`, `earth`, `colorblind`, `system`), `ha_theme` gives the card any installed Home Assistant theme (independent of the dashboard), and `accent_color`, `now_color` and `background_color` set single colours; text stays readable on any background. All of it is picked from tiles in the editor.
 - **Configurable** – 15/30/60 min grid, day window, weekend on/off, color by person or location, auto refresh.
 - **Drag & drop** – in the day view, drag events to move them (time) and drag the bottom edge to change the duration; snaps to the time grid and writes straight back to the calendar – **only** for writable calendars and single events (no series).
-- **Manage events** – create/edit/delete right in the card, **but only** for calendars that support it (Local Calendar, CalDAV …). Read-only calendars (e.g. ICS subscriptions) are detected automatically and shown read-only. New events can repeat (**every day, week, month or year**, optionally until a date) – "football every Tuesday" is one entry. Recurring events: choose **“this event only / this and following”** when editing.
+- **Manage events** – create/edit/delete right in the card, **but only** for calendars that support it (Local Calendar, CalDAV …). Read-only calendars (e.g. ICS subscriptions) are detected automatically and shown read-only. New events can repeat (**every day, week, two weeks, month or year**, optionally until a date) – "football every Tuesday" is one entry. Recurring events: choose **“this event only / this and following”** when editing.
 - **Several calendars per person** – e.g. work + private in one column (selectable in the editor).
 - **Family calendars** – calendars that belong to everyone (public holidays, school holidays, bin collection) go into `family_calendars`. Their events appear as a band above the people in the day, timeline and now views, under the weekday in the week view, in the month cells and in the agenda – and never count as a double booking. Icon and color come from the `calendars:` mapping (e.g. `mdi:trash-can`).
 - **Robust event logic** – all-day events (exclusive end), events across midnight and multi-day events are split onto the correct days; time zones are respected.
@@ -173,6 +180,14 @@ persons:
 | `gap_min` | number | `60` | How many minutes a gap between two of a person's events must reach to be flagged (0 = off) |
 | `show_focus` | boolean | `false` | “Now / next” bar per person above the views |
 | `show_search` | boolean | `false` | A search button: shows only events whose title, place, notes or person contain the text (in the period shown) |
+| `task_check` | boolean | `false` | A box next to each task checks it off (with undo); “＋ Task” adds one for the day shown |
+| `show_overdue` | boolean | `false` | “2 overdue” next to the title while tasks are overdue |
+| `lists` | list | – | `todo.*` lists side by side below the day and timeline views; check off and add |
+| `meal_calendars` | string/list | – | Calendar(s) with the meal plan; shown first with 🍽, a tap shows recipe and ingredients |
+| `shopping_list` | entity | – | `todo.*` list the missing ingredients of a meal go into |
+| `quick_add` | boolean | `false` | ＋ button: a new event from a sentence (“Ben football Saturday 11am”), opened to check |
+| `ai_import` | entity/boolean | – | 📄 button: dates from a pasted letter via Home Assistant's AI Task (`ai_task.*` or `true`) |
+| `lock` | boolean | `false` | Only administrators change events and add tasks; everyone can still check off |
 | `drag_drop` | boolean | `true` | Move / resize events in the day view by dragging (writable single events only) |
 | `auto_icons` | boolean | `false` | Prepend an emoji per event based on keywords |
 | `icon_patterns` | list | – | Custom icon rules, e.g. `["Grandma => 👵"]` |
@@ -335,6 +350,9 @@ The board talks to the Home Assistant companion app only through Home Assistant 
    [![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Frenespeaker%2Fha-family-board-card%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Ffamily_board_messages.yaml)
 
    Home Assistant lets only administrators listen to notification answers directly; the automation runs on the server and writes them into the helper, so the wall tablet can stay a normal user.
+4. **Morning briefing:** one automation per person sends today's events, due tasks, weather and dinner at a time you pick, with a button that checks off the first task. It needs Home Assistant 2025.4 or newer and works without the card.
+
+   [![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Frenespeaker%2Fha-family-board-card%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Ffamily_board_morning.yaml)
 
 ```yaml
 pinboard: todo.pinboard

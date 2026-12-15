@@ -776,7 +776,7 @@ for (const [view, dark, width] of [
     page.evaluate(() => {
       const r = document.querySelector("family-board-card").shadowRoot;
       return {
-        boxes: r.querySelectorAll(".taskbox.check").length,
+        boxes: r.querySelectorAll(".taskchip .taskbox.check, .agenda-row .taskbox.check").length,
         pill: r.querySelector(".overdue-pill")?.textContent?.trim() ?? "",
         toast: r.querySelector(".toast")?.textContent?.trim() ?? "",
       };
@@ -829,6 +829,101 @@ for (const [view, dark, width] of [
   });
   check(`Aufgaben laufen bei ${width}px nicht seitlich aus`, bleed <= 0, `${bleed}px`);
   check(`keine Konsolenfehler (Aufgaben, ${name})`, errors.length === 0, errors.join(" | "));
+  await page.close();
+}
+
+/* --- lists, meal plan and quick add (day view, writable) ------------- */
+for (const [dark, width] of [
+  [false, 1400],
+  [true, 1400],
+  [false, 400],
+]) {
+  const name = `${width}px${dark ? ", dunkel" : ""}`;
+  const { page, errors } = await open({
+    view: "day",
+    dark,
+    width,
+    writable: true,
+    extra: "&tasks=1",
+  });
+  const root = (fn) => page.evaluate(fn);
+  const lists = await root(
+    () => document.querySelector("family-board-card").shadowRoot.querySelectorAll(".list").length,
+  );
+  check(`Listen nebeneinander da (${name})`, lists === 2, String(lists));
+  const contrastL = await axe(
+    page,
+    { include: [{ fromShadowDom: ["family-board-card", ".lists"] }] },
+    { runOnly: ["color-contrast"] },
+  );
+  check(`Kontrast ausreichend: Listen (${name})`, contrastL.length === 0, contrastL.join(", "));
+  // meal dialog
+  await root(() =>
+    document
+      .querySelector("family-board-card")
+      .shadowRoot.querySelector("button.famchip.meal")
+      .click(),
+  );
+  await page.waitForTimeout(150);
+  const meal = await root(() => {
+    const r = document.querySelector("family-board-card").shadowRoot;
+    return {
+      items: r.querySelectorAll(".mealing li").length,
+      shop: !!r.querySelector(".mealshop"),
+    };
+  });
+  check(
+    `Essen: Zutaten und Einkaufsknopf (${name})`,
+    meal.items === 3 && meal.shop,
+    JSON.stringify(meal),
+  );
+  const foundM = await axe(page, null, { rules: { "color-contrast": { enabled: false } } });
+  check(`axe: Essens-Dialog ohne Fehler (${name})`, foundM.length === 0, foundM.join(", "));
+  await page.keyboard.press("Escape");
+  await root(() => {
+    const r = document.querySelector("family-board-card").shadowRoot;
+    r.querySelector(".mealmenu .pingcancel")?.click();
+  });
+  await page.waitForTimeout(100);
+  // quick add
+  await root(() =>
+    document.querySelector("family-board-card").shadowRoot.querySelector(".quickbtn").click(),
+  );
+  await page.waitForTimeout(100);
+  await page.keyboard.type("Anna Fußball Samstag 11 Uhr");
+  await page.waitForTimeout(100);
+  const prev = await root(() =>
+    document
+      .querySelector("family-board-card")
+      .shadowRoot.querySelector(".quickpreview")
+      ?.textContent?.trim(),
+  );
+  check(
+    `Termin per Satz: Vorschau (${name})`,
+    /Anna · .* · 11:00 · Fußball/.test(prev ?? ""),
+    prev,
+  );
+  const foundQ = await axe(page, null, { rules: { "color-contrast": { enabled: false } } });
+  check(`axe: Satz-Eingabe ohne Fehler (${name})`, foundQ.length === 0, foundQ.join(", "));
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(150);
+  const dlg = await root(
+    () =>
+      document
+        .querySelector("family-board-card")
+        .shadowRoot.querySelector(".dialog input[type=text]")?.value,
+  );
+  check(`Termin per Satz: Enter öffnet den ausgefüllten Dialog (${name})`, dlg === "Fußball", dlg);
+  const bleed = await page.evaluate(() => {
+    const el = document.querySelector("family-board-card");
+    return el.scrollWidth - el.clientWidth;
+  });
+  check(`Listen/Essen laufen bei ${width}px nicht seitlich aus`, bleed <= 0, `${bleed}px`);
+  check(
+    `keine Konsolenfehler (Listen/Essen/Satz, ${name})`,
+    errors.length === 0,
+    errors.join(" | "),
+  );
   await page.close();
 }
 

@@ -59,6 +59,22 @@ const EN: Dict = {
   l_late_warning: "Warn when still at home (min. before, 0 = off)",
   l_drag_drop: "Move events by dragging (day view)",
   l_family_calendars: "Family calendars",
+  l_meal_calendars: "Meal plan (calendars)",
+  h_meal_calendars:
+    "e.g. the Mealie meal plan or a local calendar: shown first with 🍽; a tap shows the recipe and ingredients",
+  l_shopping_list: "Shopping list for ingredients",
+  h_shopping_list: "Any todo list (Bring!, local …): a tap puts the missing ingredients on it",
+  l_lock: "Lock: only admins change things",
+  h_lock:
+    "Other users can look and check off, but not create, move, edit or delete events or add tasks",
+  l_lists: "Lists side by side",
+  h_lists: "Todo lists below the day view (shopping, household …): check off and add right there",
+  l_quick_add: "New event by sentence",
+  h_quick_add:
+    "“Ben football Saturday 11am” – who, what, when in German or English; opens the event to check",
+  l_ai_import: "Dates from a letter (AI Task)",
+  h_ai_import:
+    "Paste a school letter or e-mail; Home Assistant's AI Task finds the dates, you check them before saving. Needs an AI Task entity",
   l_countdowns: "Countdowns",
   l_countdown_days: "Countdowns look ahead",
   l_weather_entity: "Weather entity",
@@ -295,6 +311,22 @@ const DE: Dict = {
   l_late_warning: "Warnen, wenn noch zuhause (Min. vorher, 0 = aus)",
   l_drag_drop: "Termine per Ziehen verschieben (Tagesansicht)",
   l_family_calendars: "Familien-Kalender",
+  l_meal_calendars: "Essensplan (Kalender)",
+  h_meal_calendars:
+    "z. B. der Mealie-Essensplan oder ein lokaler Kalender: steht vorne mit 🍽; ein Tipp zeigt Rezept und Zutaten",
+  l_shopping_list: "Einkaufsliste für Zutaten",
+  h_shopping_list: "Jede Todo-Liste (Bring!, lokal …): ein Tipp setzt die fehlenden Zutaten drauf",
+  l_lock: "Sperre: nur Admins ändern",
+  h_lock:
+    "Andere Benutzer können schauen und abhaken, aber keine Termine anlegen, verschieben, ändern oder löschen und keine Aufgaben anlegen",
+  l_lists: "Listen nebeneinander",
+  h_lists: "Todo-Listen unter der Tagesansicht (Einkauf, Haushalt …): direkt abhaken und ergänzen",
+  l_quick_add: "Termin per Satz",
+  h_quick_add:
+    "„Ben Fußball Samstag 11 Uhr“ – wer, was, wann auf Deutsch oder Englisch; öffnet den Termin zum Prüfen",
+  l_ai_import: "Termine aus einem Brief (AI Task)",
+  h_ai_import:
+    "Elternbrief oder Mail einfügen; die KI von Home Assistant findet die Termine, du prüfst sie vor dem Speichern. Braucht eine AI-Task-Entität",
   l_countdowns: "Countdowns",
   l_countdown_days: "Countdowns schauen voraus",
   l_weather_entity: "Wetter-Entität",
@@ -527,6 +559,24 @@ const NL: Dict = {
   l_late_warning: "Waarschuw als nog thuis (min. vooraf, 0 = uit)",
   l_drag_drop: "Afspraken verplaatsen door te slepen (dagweergave)",
   l_family_calendars: "Gezinsagenda's",
+  l_meal_calendars: "Maaltijdplan (agenda's)",
+  h_meal_calendars:
+    "bijv. het Mealie-maaltijdplan of een lokale agenda: vooraan met 🍽; tikken toont recept en ingrediënten",
+  l_shopping_list: "Boodschappenlijst voor ingrediënten",
+  h_shopping_list:
+    "Elke takenlijst (Bring!, lokaal …): tikken zet de ontbrekende ingrediënten erop",
+  l_lock: "Vergrendeling: alleen beheerders wijzigen",
+  h_lock:
+    "Andere gebruikers kunnen kijken en afvinken, maar geen afspraken maken, verplaatsen, wijzigen of verwijderen en geen taken toevoegen",
+  l_lists: "Lijsten naast elkaar",
+  h_lists:
+    "Takenlijsten onder de dagweergave (boodschappen, huishouden …): meteen afvinken en aanvullen",
+  l_quick_add: "Afspraak in één zin",
+  h_quick_add:
+    "“Ben football Saturday 11am” – wie, wat, wanneer in het Duits of Engels; opent de afspraak om te controleren",
+  l_ai_import: "Afspraken uit een brief (AI Task)",
+  h_ai_import:
+    "Plak een schoolbrief of e-mail; de AI Task van Home Assistant vindt de data, jij controleert ze. Heeft een AI Task-entiteit nodig",
   l_countdowns: "Aftellers (countdowns)",
   l_countdown_days: "Aftellers kijken vooruit",
   l_weather_entity: "Weer-entiteit",
@@ -771,6 +821,23 @@ const FR: Dict = {
   l_late_warning: "Avertir si encore à la maison (min avant, 0 = désactivé)",
   l_drag_drop: "Déplacer les événements par glisser-déposer (vue jour)",
   l_family_calendars: "Calendriers familiaux",
+  l_meal_calendars: "Plan de repas (calendriers)",
+  h_meal_calendars:
+    "p. ex. le plan de repas Mealie ou un calendrier local : affiché en premier avec 🍽 ; un appui montre la recette et les ingrédients",
+  l_shopping_list: "Liste de courses pour les ingrédients",
+  h_shopping_list:
+    "N’importe quelle liste todo (Bring!, locale …) : un appui y ajoute les ingrédients manquants",
+  l_lock: "Verrou : seuls les admins modifient",
+  h_lock:
+    "Les autres utilisateurs peuvent regarder et cocher, mais pas créer, déplacer, modifier ou supprimer des événements ni ajouter des tâches",
+  l_lists: "Listes côte à côte",
+  h_lists: "Listes todo sous la vue jour (courses, ménage …) : cocher et ajouter directement",
+  l_quick_add: "Événement en une phrase",
+  h_quick_add:
+    "« Ben football Saturday 11am » – qui, quoi, quand en allemand ou en anglais ; ouvre l’événement pour vérifier",
+  l_ai_import: "Dates d’une lettre (AI Task)",
+  h_ai_import:
+    "Collez une lettre d’école ou un e-mail ; l’AI Task de Home Assistant trouve les dates, vous les vérifiez. Nécessite une entité AI Task",
   l_countdowns: "Comptes à rebours",
   l_countdown_days: "Horizon des comptes à rebours",
   l_weather_entity: "Entité météo",
@@ -1020,6 +1087,23 @@ const ES: Dict = {
   l_late_warning: "Avisar si sigue en casa (min antes, 0 = desactivado)",
   l_drag_drop: "Mover eventos arrastrando (vista diaria)",
   l_family_calendars: "Calendarios familiares",
+  l_meal_calendars: "Plan de comidas (calendarios)",
+  h_meal_calendars:
+    "p. ej. el plan de comidas de Mealie o un calendario local: aparece primero con 🍽; al tocar muestra la receta y los ingredientes",
+  l_shopping_list: "Lista de la compra para ingredientes",
+  h_shopping_list:
+    "Cualquier lista todo (Bring!, local …): al tocar añade los ingredientes que faltan",
+  l_lock: "Bloqueo: solo los administradores cambian",
+  h_lock:
+    "Los demás usuarios pueden mirar y marcar, pero no crear, mover, editar ni borrar eventos ni añadir tareas",
+  l_lists: "Listas una al lado de otra",
+  h_lists: "Listas todo bajo la vista de día (compra, casa …): marcar y añadir allí mismo",
+  l_quick_add: "Evento en una frase",
+  h_quick_add:
+    "«Ben football Saturday 11am» – quién, qué, cuándo en alemán o inglés; abre el evento para revisarlo",
+  l_ai_import: "Fechas de una carta (AI Task)",
+  h_ai_import:
+    "Pega una carta del colegio o un correo; el AI Task de Home Assistant encuentra las fechas y tú las revisas. Necesita una entidad AI Task",
   l_countdowns: "Cuentas atrás",
   l_countdown_days: "Días de antelación en cuentas atrás",
   l_weather_entity: "Entidad meteorológica",

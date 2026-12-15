@@ -54,6 +54,12 @@ be mentioned as a hint. `src/shared/person-palette.ts` is mirrored in both repos
 - New views/options are opt-in so existing boards don't change.
 
 ## Open items
+- Branch `claude/board-tasks` (not released, maintainer tests first): `task_check`
+  (check off + "＋ Task"), `show_overdue`, every-2-weeks repeat, `lists`, `lock`,
+  `quick_add` (sentence parser `parseQuickAdd`, DE/EN), `meal_calendars` +
+  `shopping_list`, `ai_import` (AI Task, text paste; image upload needs admin and
+  only images – not built), blueprint `family_board_morning.yaml` (untested in a
+  real HA). Preview: `?tasks=1&writable=1`.
 - PR #57 (TypeScript 7): on hold until `@rollup/plugin-typescript` supports TS 7
   (12.3.0 does not). Check `npm view @rollup/plugin-typescript version`.
 
