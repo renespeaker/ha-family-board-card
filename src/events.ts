@@ -1021,3 +1021,75 @@ export function ingredientLines(description: string | undefined): string[] {
   }
   return out.filter(Boolean);
 }
+
+/** One event the AI found in a letter, checked and ready to show. */
+export interface FoundEvent {
+  title: string;
+  /** Day at midnight. */
+  date: Date;
+  /** Wall-clock minutes; both undefined = all-day. */
+  startMin?: number;
+  endMin?: number;
+  /** A name as the letter (or the model) gave it; matched to a person later. */
+  person?: string;
+}
+
+const hhmm = (v: unknown): number | undefined => {
+  const m = typeof v === "string" ? v.trim().match(/^(\d{1,2})[:.](\d{2})$/) : null;
+  if (!m) return undefined;
+  const h = Number(m[1]);
+  const min = Number(m[2]);
+  return h < 24 && min < 60 ? h * 60 + min : undefined;
+};
+
+/**
+ * The events in an AI answer. The model is asked for a JSON array of
+ * {title, date "YYYY-MM-DD", start "HH:MM", end "HH:MM", person}; it may wrap
+ * it in prose or a code fence, hand over an object with an "events" list, or
+ * get a field wrong. Anything that is not a real date or has no title is
+ * dropped - the family checks the rest before anything is saved.
+ */
+export function parseAiEvents(answer: unknown): FoundEvent[] {
+  let data: unknown = answer;
+  if (typeof data === "string") {
+    const s = data;
+    const a = s.indexOf("[");
+    const b = s.lastIndexOf("]");
+    const o = s.indexOf("{");
+    const c = s.lastIndexOf("}");
+    const tryParse = (t: string) => {
+      try {
+        return JSON.parse(t);
+      } catch (_e) {
+        return undefined;
+      }
+    };
+    data =
+      (a >= 0 && b > a ? tryParse(s.slice(a, b + 1)) : undefined) ??
+      (o >= 0 && c > o ? tryParse(s.slice(o, c + 1)) : undefined);
+  }
+  if (data && !Array.isArray(data) && typeof data === "object") {
+    const inner = (data as Record<string, unknown>).events;
+    if (typeof inner === "string") return parseAiEvents(inner);
+    data = inner;
+  }
+  if (!Array.isArray(data)) return [];
+  const out: FoundEvent[] = [];
+  for (const item of data) {
+    if (!item || typeof item !== "object") continue;
+    const r = item as Record<string, unknown>;
+    const title = String(r.title ?? r.summary ?? "").trim();
+    const m = typeof r.date === "string" ? r.date.trim().match(/^(\d{4})-(\d{2})-(\d{2})/) : null;
+    if (!title || !m) continue;
+    const date = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+    if (date.getMonth() !== Number(m[2]) - 1) continue; // 31 February
+    const startMin = hhmm(r.start ?? r.time);
+    let endMin = startMin === undefined ? undefined : hhmm(r.end);
+    if (endMin !== undefined && startMin !== undefined && endMin <= startMin) endMin = undefined;
+    const person = typeof r.person === "string" && r.person.trim() ? r.person.trim() : undefined;
+    out.push({ title: title.slice(0, 200), date, startMin, endMin, person });
+  }
+  return out.sort(
+    (x, y) => x.date.getTime() - y.date.getTime() || (x.startMin ?? -1) - (y.startMin ?? -1),
+  );
+}

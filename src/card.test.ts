@@ -1388,6 +1388,117 @@ describe("meal plan (meal_calendars, shopping_list)", () => {
   });
 });
 
+describe("dates from a letter (ai_import)", () => {
+  const persons = [
+    { name: "Mia", calendar: "calendar.mia" },
+    { name: "Ben", calendar: "calendar.ben" },
+  ];
+  const cfg: Partial<FamilyBoardConfig> = {
+    persons,
+    view: "day",
+    views: ["day"],
+    start_hour: 7,
+    end_hour: 20,
+    ai_import: "ai_task.openai",
+  };
+  const opts = {
+    calendars: { "calendar.mia": [], "calendar.ben": [] },
+    writable: ["calendar.mia", "calendar.ben"],
+  };
+  const settle = async (el: { updateComplete: Promise<unknown> }) => {
+    for (let i = 0; i < 4; i++) {
+      await vi.advanceTimersByTimeAsync(0);
+      await el.updateComplete;
+    }
+  };
+  const answer =
+    '[{"title":"Wandertag","date":"2026-10-14","person":"Ben"},' +
+    '{"title":"Elternabend","date":"2026-09-22","start":"19:30","end":"21:00"}]';
+
+  it("has no button without the option or without a writable calendar", async () => {
+    expect(
+      (await mount({ ...cfg, ai_import: undefined }, opts)).root.querySelector(".importbtn"),
+    ).toBeNull();
+    expect(
+      (await mount(cfg, { calendars: opts.calendars })).root.querySelector(".importbtn"),
+    ).toBeNull();
+  });
+
+  it("asks the AI task, shows what it found and saves only what is ticked", async () => {
+    const m = await mount(cfg, opts);
+    const el = m.el as unknown as {
+      hass: { callWS: (msg: Record<string, unknown>) => Promise<unknown> };
+      updateComplete: Promise<unknown>;
+    };
+    const asked: Array<Record<string, unknown>> = [];
+    const orig = el.hass.callWS;
+    el.hass.callWS = async (msg) => {
+      if (msg.type === "call_service" && msg.domain === "ai_task") {
+        asked.push(msg);
+        return { response: { data: answer } };
+      }
+      return orig(msg);
+    };
+    m.root.querySelector<HTMLButtonElement>(".importbtn")!.click();
+    await settle(el);
+    const ta = m.root.querySelector<HTMLTextAreaElement>(".imptext")!;
+    ta.value = "Liebe Eltern, am 14.10. ist Wandertag …";
+    ta.dispatchEvent(new Event("input"));
+    await settle(el);
+    m.root.querySelector<HTMLButtonElement>(".impgo")!.click();
+    await settle(el);
+    expect(asked).toHaveLength(1);
+    expect(asked[0].return_response).toBe(true);
+    const data = asked[0].service_data as Record<string, string>;
+    expect(data.entity_id).toBe("ai_task.openai");
+    expect(data.instructions).toContain("Mia, Ben");
+    expect(data.instructions).toContain("Wandertag");
+    // sorted by date; Ben's comes with Ben, the other one goes to the first person
+    expect(m.texts(".impwhat").map((t) => t.split(/(?=Di|Mi|Do)/)[0])).toEqual([
+      "Elternabend",
+      "Wandertag",
+    ]);
+    const selects = m.root.querySelectorAll<HTMLSelectElement>(".improw select");
+    expect([...selects].map((s) => s.value)).toEqual(["0", "1"]);
+    // untick the first one
+    const box = m.root.querySelector<HTMLInputElement>(".improw input")!;
+    box.checked = false;
+    box.dispatchEvent(new Event("change"));
+    await settle(el);
+    m.root.querySelector<HTMLButtonElement>(".impgo")!.click();
+    await settle(el);
+    const creates = m.wsCalls.filter((c) => c.type === "calendar/event/create");
+    expect(creates).toEqual([
+      {
+        type: "calendar/event/create",
+        entity_id: "calendar.ben",
+        event: { summary: "Wandertag", dtstart: "2026-10-14", dtend: "2026-10-15" },
+      },
+    ]);
+    expect(m.root.querySelector(".toast")?.textContent).toContain("1 Termine gespeichert");
+  });
+
+  it("says so when the AI fails", async () => {
+    const m = await mount(cfg, opts);
+    const el = m.el as unknown as {
+      hass: { callWS: (msg: Record<string, unknown>) => Promise<unknown> };
+      updateComplete: Promise<unknown>;
+    };
+    el.hass.callWS = async () => {
+      throw new Error("no AI task entity");
+    };
+    m.root.querySelector<HTMLButtonElement>(".importbtn")!.click();
+    await settle(el);
+    const ta = m.root.querySelector<HTMLTextAreaElement>(".imptext")!;
+    ta.value = "Text";
+    ta.dispatchEvent(new Event("input"));
+    await settle(el);
+    m.root.querySelector<HTMLButtonElement>(".impgo")!.click();
+    await settle(el);
+    expect(m.root.querySelector(".imperr")?.textContent).toContain("no AI task entity");
+  });
+});
+
 describe("quick add (quick_add)", () => {
   const persons = [
     { name: "Mia", calendar: "calendar.mia" },

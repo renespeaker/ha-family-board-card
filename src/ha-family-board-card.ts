@@ -28,6 +28,9 @@ import {
   type Driver,
   buildRrule,
   parseQuickAdd,
+  parseAiEvents,
+  type FoundEvent,
+  foldFlag,
   ingredientLines,
   RepeatFreq,
   liveToApiEvent,
@@ -139,6 +142,7 @@ export interface FamilyBoardConfig extends LovelaceCardConfig {
   show_overdue?: boolean; // "3 overdue" next to the title while tasks are overdue. default false
   meal_calendars?: string | string[]; // calendar.* with the meal plan (Mealie, a local one …): shown first, with 🍽
   shopping_list?: string; // todo.* list that a meal's ingredients go into
+  ai_import?: boolean | string; // paste a letter, Home Assistant's AI Task finds the dates. true or an ai_task.* entity
   quick_add?: boolean; // a "new event" field that reads "Ben football Saturday 11am". default false
   lists?: string | string[]; // todo.* lists shown side by side below the day view (shopping, chores …)
   lock?: boolean; // only admins may create, edit, move or delete; everyone can still check off. default false
@@ -2589,6 +2593,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
             <div class="title">${title}</div>
             ${this._config.show_search ? this._searchButton() : nothing}
             ${this._quickOn ? this._quickButton() : nothing}
+            ${this._importOn ? this._importButton() : nothing}
             ${this._config.show_overdue ? this._overduePill() : nothing}
           </div>
           ${
@@ -2648,7 +2653,8 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
       </ha-card>
       ${this._dialog ? this._renderDialog() : nothing}
       ${this._pingFor !== undefined ? this._renderPing() : nothing}
-      ${this._meal ? this._renderMeal() : nothing} ${this._toast ? this._renderToast() : nothing}
+      ${this._meal ? this._renderMeal() : nothing} ${this._imp ? this._renderImport() : nothing}
+      ${this._toast ? this._renderToast() : nothing}
     `;
   }
 
@@ -4132,6 +4138,12 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
   @state() private _listDraft: Record<string, string> = {};
   @state() private _quickOpen = false;
   @state() private _meal?: RawEvent;
+  @state() private _imp?: {
+    text: string;
+    busy: boolean;
+    error?: string;
+    found?: Array<FoundEvent & { on: boolean; idx: number }>;
+  };
   @state() private _quickText = "";
   /* ---- search (show_search) ---------------------------------- */
   private _searchButton() {
@@ -4309,6 +4321,218 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
     this._quickOpen = false;
     this._quickText = "";
     this._openCreateAt(r.idx, r.date, r.startMin, init);
+  }
+
+  /* ---- letter to events (ai_import) --------------------------------- */
+  private get _importOn(): boolean {
+    const a = this._config.ai_import;
+    return (
+      (a === true || (typeof a === "string" && a.startsWith("ai_task."))) &&
+      this._persons.some((p) => this._personCanCreate(p))
+    );
+  }
+
+  private _importButton() {
+    return html`<button
+      class="searchbtn importbtn"
+      aria-label=${this._t("imp_title")}
+      title=${this._t("imp_title")}
+      @click=${() => (this._imp = { text: "", busy: false })}
+    >
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+        <path
+          fill="currentColor"
+          d="M6 2h8l6 6v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2m7 1.5V9h5.5zM8 12v2h8v-2zm0 4v2h5v-2z"
+        />
+      </svg>
+    </button>`;
+  }
+
+  /** Ask Home Assistant's AI Task for the dates in the pasted letter. */
+  private async _importFind(): Promise<void> {
+    const imp = this._imp;
+    if (!imp || !imp.text.trim()) return;
+    this._imp = { ...imp, busy: true, error: undefined, found: undefined };
+    const names = this._persons.map((p, i) => this._personName(p, i));
+    const today = toLocalDate(new Date());
+    const instructions =
+      `Find every date in this letter that a family should put into its calendar. Today is ${today}. ` +
+      `Family members: ${names.join(", ")}. Answer with only a JSON array. Each item: ` +
+      `{"title": short title in the letter's language, "date": "YYYY-MM-DD", "start": "HH:MM" (leave out if none), ` +
+      `"end": "HH:MM" (leave out if none), "person": one of the family names if the letter is clearly about that person (else leave out)}. ` +
+      `Leave out deadlines that are already past. Letter:\n\n${imp.text.trim().slice(0, 12000)}`;
+    const ent = this._config.ai_import;
+    try {
+      const res = await this.hass.callWS<{ response?: { data?: unknown } }>({
+        type: "call_service",
+        domain: "ai_task",
+        service: "generate_data",
+        service_data: {
+          task_name: "Family Board: letter to events",
+          instructions,
+          ...(typeof ent === "string" ? { entity_id: ent } : {}),
+        },
+        return_response: true,
+      });
+      const fallback = this._persons.findIndex((p) => this._personCanCreate(p));
+      const found = parseAiEvents(res?.response?.data).map((f) => {
+        const k = f.person
+          ? this._persons.findIndex(
+              (p, i) =>
+                foldFlag(this._personName(p, i)) === foldFlag(f.person!) &&
+                this._personCanCreate(p),
+            )
+          : -1;
+        return { ...f, on: true, idx: k >= 0 ? k : fallback };
+      });
+      this._imp = { ...this._imp!, busy: false, found };
+    } catch (e) {
+      const msg = (e as { message?: string })?.message ?? "";
+      this._imp = {
+        ...this._imp!,
+        busy: false,
+        error: this._t("imp_failed") + (msg ? ` (${msg})` : ""),
+      };
+    }
+  }
+
+  /** Save the ticked events, each into its person's first writable calendar. */
+  private async _importSave(): Promise<void> {
+    const found = (this._imp?.found ?? []).filter((f) => f.on && f.idx >= 0);
+    if (!found.length) return;
+    this._imp = { ...this._imp!, busy: true };
+    let saved = 0;
+    for (const f of found) {
+      const cal = this._writableCals(this._persons[f.idx])[0];
+      if (!cal) continue;
+      const ev: Record<string, string> = { summary: this._withFlag(f.idx, cal, f.title) };
+      if (f.startMin === undefined) {
+        ev.dtstart = toLocalDate(f.date);
+        ev.dtend = toLocalDate(addDays(f.date, 1));
+      } else {
+        const start = new Date(f.date);
+        start.setHours(0, f.startMin, 0, 0);
+        const end = new Date(f.date);
+        end.setHours(0, f.endMin ?? f.startMin + 60, 0, 0);
+        ev.dtstart = start.toISOString();
+        ev.dtend = end.toISOString();
+      }
+      try {
+        await this.hass.callWS({ type: "calendar/event/create", entity_id: cal, event: ev });
+        saved++;
+      } catch (_e) {
+        // the rest still goes in; the count below says how many made it
+      }
+    }
+    this._imp = undefined;
+    this._showToast(this._t("imp_saved").replace("{n}", String(saved)));
+    await this._refetch();
+  }
+
+  private _renderImport() {
+    const imp = this._imp!;
+    const close = () => (this._imp = undefined);
+    const fmt = new Intl.DateTimeFormat(this.hass.locale?.language || undefined, {
+      weekday: "short",
+      day: "numeric",
+      month: "short",
+    });
+    const time = (m?: number) =>
+      m === undefined ? "" : formatTime(this.hass, new Date(2000, 0, 1, 0, m));
+    const can = this._persons
+      .map((p, i) => [p, i] as const)
+      .filter(([p]) => this._personCanCreate(p));
+    const n = (imp.found ?? []).filter((f) => f.on).length;
+    return html`<div class="backdrop" @click=${() => !imp.busy && close()}></div>
+      <div
+        class="pingmenu impmenu"
+        role="dialog"
+        aria-modal="true"
+        aria-label=${this._t("imp_title")}
+        @keydown=${(k: KeyboardEvent) => {
+          if (k.key === "Escape" && !imp.busy) close();
+        }}
+      >
+        <div class="pinghead">${this._t("imp_title")}</div>
+        ${
+          imp.found
+            ? imp.found.length
+              ? html`<div class="impfound" role="list">
+                    ${imp.found.map(
+                      (f, k) =>
+                        html`<div class="improw" role="listitem">
+                          <input
+                            type="checkbox"
+                            .checked=${f.on}
+                            aria-label=${f.title}
+                            @change=${(e: Event) => {
+                              const found = [...imp.found!];
+                              found[k] = { ...f, on: (e.target as HTMLInputElement).checked };
+                              this._imp = { ...imp, found };
+                            }}
+                          />
+                          <span class="impwhat"
+                            >${f.title}<small
+                              >${fmt.format(f.date)}${
+                                f.startMin !== undefined
+                                  ? ` · ${time(f.startMin)}${f.endMin !== undefined ? `–${time(f.endMin)}` : ""}`
+                                  : ` · ${this._t("all_day")}`
+                              }</small
+                            ></span
+                          >
+                          <select
+                            aria-label="${this._t("imp_who")}: ${f.title}"
+                            @change=${(e: Event) => {
+                              const found = [...imp.found!];
+                              found[k] = {
+                                ...f,
+                                idx: Number((e.target as HTMLSelectElement).value),
+                              };
+                              this._imp = { ...imp, found };
+                            }}
+                          >
+                            ${can.map(
+                              ([p, i]) =>
+                                html`<option value=${i} ?selected=${i === f.idx}>
+                                  ${this._personName(p, i)}
+                                </option>`,
+                            )}
+                          </select>
+                        </div>`,
+                    )}
+                  </div>
+                  <button
+                    class="pingtopic impgo"
+                    ?disabled=${!n || imp.busy}
+                    @click=${this._importSave}
+                  >
+                    ${this._t("imp_save").replace("{n}", String(n))}
+                  </button>`
+              : html`<div class="mealtext">${this._t("imp_none")}</div>`
+            : html`<textarea
+                  class="imptext"
+                  rows="8"
+                  aria-label=${this._t("imp_paste")}
+                  placeholder=${this._t("imp_paste")}
+                  .value=${imp.text}
+                  ?disabled=${imp.busy}
+                  @input=${(e: Event) =>
+                    (this._imp = { ...imp, text: (e.target as HTMLTextAreaElement).value })}
+                ></textarea>
+                <div class="mealday">${this._t("imp_hint")}</div>
+                ${imp.error ? html`<div class="imperr" role="alert">${imp.error}</div>` : nothing}
+                <button
+                  class="pingtopic impgo"
+                  ?disabled=${!imp.text.trim() || imp.busy}
+                  @click=${this._importFind}
+                >
+                  ${imp.busy ? this._t("imp_busy") : this._t("imp_find")}
+                </button>`
+        }
+        <button class="pingcancel" ?disabled=${imp.busy} @click=${close}>
+          ${this._t("cancel")}
+        </button>
+      </div>`;
   }
 
   private _hiddenMsg = "";
@@ -5944,6 +6168,71 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
     button.famchip.meal:hover,
     button.famchip.meal:focus-visible {
       border-style: solid;
+    }
+    .impmenu {
+      width: min(520px, calc(100vw - 32px));
+      max-height: calc(100vh - 48px);
+      overflow: auto;
+    }
+    .imptext {
+      font: inherit;
+      font-size: 14px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--divider-color);
+      background: var(--card-background-color, #fff);
+      color: var(--primary-text-color);
+      resize: vertical;
+    }
+    .imperr {
+      color: var(--error-color, #db4437);
+      font-size: 13px;
+    }
+    .impgo {
+      text-align: center;
+      font-weight: 600;
+    }
+    .impgo:disabled {
+      opacity: 0.6;
+      cursor: default;
+    }
+    .impfound {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .improw {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      gap: 8px;
+      align-items: center;
+      padding: 6px 8px;
+      border-radius: 8px;
+      background: var(--secondary-background-color);
+    }
+    .improw input {
+      width: 20px;
+      height: 20px;
+    }
+    .impwhat {
+      display: flex;
+      flex-direction: column;
+      font-size: 14px;
+      font-weight: 600;
+      min-width: 0;
+    }
+    .impwhat small {
+      font-weight: 400;
+      color: var(--secondary-text-color);
+    }
+    .improw select {
+      font: inherit;
+      font-size: 13px;
+      padding: 4px;
+      border-radius: 6px;
+      border: 1px solid var(--divider-color);
+      background: var(--card-background-color, #fff);
+      color: var(--primary-text-color);
     }
     .mealmenu {
       max-width: min(440px, calc(100vw - 32px));

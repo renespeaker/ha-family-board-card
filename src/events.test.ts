@@ -28,6 +28,7 @@ import {
   BoardEvent,
   parseQuickAdd,
   ingredientLines,
+  parseAiEvents,
 } from "./events";
 
 // A Monday at local midnight for deterministic week math.
@@ -892,5 +893,48 @@ describe("ingredientLines", () => {
   it("gives nothing for plain prose or no description", () => {
     expect(ingredientLines("Ein herzhafter Eintopf für kalte Tage.")).toEqual([]);
     expect(ingredientLines(undefined)).toEqual([]);
+  });
+});
+
+describe("parseAiEvents", () => {
+  const show = (t: unknown) =>
+    parseAiEvents(t).map(
+      (e) =>
+        `${e.date.getFullYear()}-${e.date.getMonth() + 1}-${e.date.getDate()} ${e.startMin ?? "-"}-${e.endMin ?? "-"} ${e.title}${e.person ? ` (${e.person})` : ""}`,
+    );
+
+  it("reads a JSON array, even wrapped in prose and a code fence", () => {
+    const answer =
+      'Here you go:\n```json\n[{"title":"Wandertag","date":"2027-01-14","person":"Mia"},' +
+      '{"title":"Basar","date":"2026-12-18","start":"16:00"}]\n```';
+    expect(show(answer)).toEqual(["2026-12-18 960-- Basar", "2027-1-14 --- Wandertag (Mia)"]);
+  });
+
+  it("takes an object with an events list, also already parsed", () => {
+    expect(
+      show({
+        events: [{ title: "Elternsprechtag", date: "2027-01-22", start: "14:00", end: "18:00" }],
+      }),
+    ).toEqual(["2027-1-22 840-1080 Elternsprechtag"]);
+    expect(show('{"events":[{"summary":"Fest","date":"2027-06-01"}]}')).toEqual([
+      "2027-6-1 --- Fest",
+    ]);
+  });
+
+  it("drops what is not a real event and ignores a bad end", () => {
+    expect(
+      show([
+        { title: "", date: "2027-01-01" },
+        { title: "Kein Datum" },
+        { title: "Quatsch", date: "2027-02-31" },
+        { title: "Ende vor Anfang", date: "2027-03-01", start: "10:00", end: "09:00" },
+        "text",
+      ]),
+    ).toEqual(["2027-3-1 600-- Ende vor Anfang"]);
+  });
+
+  it("gives nothing for an answer without JSON", () => {
+    expect(parseAiEvents("I could not find any dates.")).toEqual([]);
+    expect(parseAiEvents(undefined)).toEqual([]);
   });
 });
