@@ -59,6 +59,7 @@ A family calendar — a “who is where, when” board — for [Home Assistant](
 - **Agenda / list view** – chronological list of events grouped by day; ideal on a phone.
 - **Due tasks** – optionally the board shows open `todo.*` tasks that are due today or overdue as chips in the all-day row and in the agenda. Works with any todo integration (Apple Reminders, Todoist, Google Tasks, Bring!, local lists) and **needs no second card**; assign no lists and you will never notice the feature.
 - **Tasks on the board** – with `task_check: true` every task gets a box: a tap checks it off in its list, “Undo” brings it back. A “＋ Task” field under each person adds a task for the day shown (into the first of their lists that keeps due dates). `show_overdue: true` shows “2 overdue” next to the title until everything is done. With `auto_icons` tasks get their emoji too – 🦷, 🎒, 🧸 – so children who cannot read yet find theirs.
+- **Tasks view** – add `tasks` to `views` for a page of its own: a column per person with every open task, grouped into overdue, today, coming up and without a date. Check off with undo, add a task at the bottom of each column; the `lists` sit below.
 - **Lists side by side** – `lists: [todo.shopping, todo.household]` puts any todo lists (Bring!, local, Todoist …) next to each other below the day view: check off with undo, add an item right there.
 - **Meal plan** – `meal_calendars` takes the calendar of your meal plan (the Mealie meal plan calendars or a local calendar). The meal of the day comes first with 🍽; a tap shows the description and the ingredients – bullet lines, or the lines under “Ingredients:”. With `shopping_list: todo.shopping` one tap puts the ingredients that are missing on the list; what is already there is skipped.
 - **New event by sentence** – `quick_add: true` adds a ＋ button: type “Ben football Saturday 11am”, “Mia swimming every Tuesday 5:30pm” or “Dentist Zoé 8.1. 9:15” (German or English) and the usual new-event dialog opens filled in – person, day, time, repeat and title – to check and save. Runs entirely in the card, no AI, no cloud.
@@ -84,7 +85,7 @@ A family calendar — a “who is where, when” board — for [Home Assistant](
 - **Accessible** – fully usable by keyboard (arrow keys in the tab lists, focus moves into the dialog and stays there until Esc), and screen readers announce events with title, time and person. Checked with axe-core in every view.
 - **Auto icons** – optionally every event gets a matching emoji by keyword (doctor → 🩺, sport → 🏃, birthday → 🎂, school → 🎒 …); custom rules possible. Titles that already contain an emoji stay untouched.
 - **Timeline view** – people as rows on the left, time running horizontally: events as bars on a timeline (Gantt style); overlapping events stack into sub-rows.
-- **Pick your views** – choose in the editor which switchers (now/day/timeline/week/month/agenda) appear.
+- **Pick your views** – choose in the editor which switchers (now/day/timeline/week/month/agenda/tasks) appear.
 - **Week navigation** – page back and forth, a click on the date range jumps back to “today”. With `swipe: true`, a swipe on a touch screen pages too: a day in the day view and timeline, a week in the week view and agenda, a month in the month view. Where the board itself scrolls sideways (a wide timeline on a phone), scrolling wins.
 - **Theme-aware** – picks up the colors and fonts of the active dashboard theme (uses HA CSS variables throughout).
 - **Search** – `show_search: true` adds a 🔍 button: type a word and the board shows only events that contain it – in the title, place, notes or the person's name, case and accents ignored, several words all have to match. The status bar and warnings step aside while searching, reminders keep running, private events are never found.
@@ -194,7 +195,7 @@ persons:
 | `auto_return` | number | `0` | Kiosk: return to the start view / today after X minutes without a touch (0 = off) |
 | `title` | string | – | Custom card title (default: localized “Family board”) |
 | `view` | string | `day` | Start view: `now`, `day`, `timeline`, `week`, `month` or `agenda` |
-| `views` | list | all except `now` | Which views appear in the switcher, e.g. `[now, day, agenda]` |
+| `views` | list | all except `now` and `tasks` | Which views appear in the switcher, e.g. `[now, day, agenda, tasks]` |
 | `time_grid` | number | `30` | Time axis grid in minutes |
 | `start_hour` | number | `6` | First visible hour |
 | `end_hour` | number | `22` | Last visible hour |

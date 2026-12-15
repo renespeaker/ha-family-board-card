@@ -1596,6 +1596,77 @@ describe("quick add (quick_add)", () => {
   });
 });
 
+describe("tasks view (views: tasks)", () => {
+  const cfg: Partial<FamilyBoardConfig> = {
+    view: "tasks",
+    views: ["day", "tasks"],
+    persons: [{ name: "Ben", tasks: "todo.ben" }, { name: "Anna" }],
+  };
+  const todos = {
+    "todo.ben": [
+      { uid: "a", summary: "Zimmer aufräumen", status: "needs_action", due: "2026-09-09" },
+      { uid: "b", summary: "Hausaufgaben", status: "needs_action", due: "2026-09-11" },
+      { uid: "c", summary: "Fahrrad", status: "needs_action", due: "2026-09-14" },
+      { uid: "d", summary: "Irgendwann", status: "needs_action" },
+      { uid: "e", summary: "Erledigt", status: "completed", due: "2026-09-11" },
+    ],
+  };
+  const settle = async (el: { updateComplete: Promise<unknown> }) => {
+    for (let i = 0; i < 4; i++) {
+      await vi.advanceTimersByTimeAsync(0);
+      await el.updateComplete;
+    }
+  };
+
+  it("is not there unless asked for", async () => {
+    const { texts } = await mount({ ...cfg, view: "day", views: undefined }, { todos });
+    expect(texts(".switch button")).not.toContain("Aufgaben");
+  });
+
+  it("shows a column per person with lists, grouped by due date", async () => {
+    const { texts } = await mount(cfg, { todos });
+    expect(texts(".tname")).toEqual(["Ben"]);
+    expect(texts(".tcount")).toEqual(["4 offen"]);
+    expect(texts(".tglabel")).toEqual(["Überfällig", "Heute", "Demnächst", "Ohne Datum"]);
+    expect(texts(".titem .tasktext")).toEqual([
+      "Zimmer aufräumen",
+      "Hausaufgaben",
+      "Fahrrad",
+      "Irgendwann",
+    ]);
+  });
+
+  it("checks off with undo and adds a task", async () => {
+    const m = await mount(cfg, { todos });
+    m.root.querySelector<HTMLButtonElement>(".titem .taskbox.check")!.click();
+    await settle(m.el as unknown as { updateComplete: Promise<unknown> });
+    expect(m.serviceCalls[0].data).toEqual({
+      entity_id: "todo.ben",
+      item: "a",
+      status: "completed",
+    });
+    expect(m.texts(".tglabel")).not.toContain("Überfällig");
+    const input = m.root.querySelector<HTMLInputElement>(".tcol .listform input")!;
+    input.value = "Müll";
+    input.dispatchEvent(new Event("input"));
+    m.root
+      .querySelector<HTMLFormElement>(".tcol .listform")!
+      .dispatchEvent(new Event("submit", { cancelable: true }));
+    await settle(m.el as unknown as { updateComplete: Promise<unknown> });
+    // the list keeps no due dates here, so the task goes in without one
+    expect(m.serviceCalls[m.serviceCalls.length - 1]).toEqual({
+      domain: "todo",
+      service: "add_item",
+      data: { entity_id: "todo.ben", item: "Müll" },
+    });
+  });
+
+  it("says how to start when nobody has a list", async () => {
+    const { text } = await mount({ ...cfg, persons: [{ name: "Anna" }] }, { todos });
+    expect(text()).toContain("Noch keine Aufgabenlisten");
+  });
+});
+
 describe("lists side by side (lists)", () => {
   const cfg: Partial<FamilyBoardConfig> = {
     view: "day",

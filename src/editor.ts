@@ -21,7 +21,7 @@ interface PersonConfig {
   eta?: string;
 }
 
-const VIEW_VALUES = ["now", "day", "timeline", "week", "month", "agenda"];
+const VIEW_VALUES = ["now", "day", "timeline", "week", "month", "agenda", "tasks"];
 /** What the card shows when `views` is unset ("now" is opt-in). */
 const DEFAULT_VIEWS = ["day", "timeline", "week", "month", "agenda"];
 

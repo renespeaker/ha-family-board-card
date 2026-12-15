@@ -64,9 +64,9 @@ import {
 /* ------------------------------------------------------------------ */
 /*  Types                                                              */
 /* ------------------------------------------------------------------ */
-type ViewName = "now" | "day" | "week" | "month" | "agenda" | "timeline";
+type ViewName = "now" | "day" | "week" | "month" | "agenda" | "timeline" | "tasks";
 /** Canonical toggle order. */
-const ALL_VIEWS: ViewName[] = ["now", "day", "timeline", "week", "month", "agenda"];
+const ALL_VIEWS: ViewName[] = ["now", "day", "timeline", "week", "month", "agenda", "tasks"];
 /** Views shown when `views` is not configured. "now" is opt-in, so existing boards stay as they are. */
 const DEFAULT_VIEWS: ViewName[] = ["day", "timeline", "week", "month", "agenda"];
 /** The scroll areas `full_height` stretches, one per view. */
@@ -2647,9 +2647,15 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
                   ? this._renderWeek()
                   : this._view === "month"
                     ? this._renderMonth()
-                    : this._renderAgenda()
+                    : this._view === "tasks"
+                      ? this._renderTasks()
+                      : this._renderAgenda()
         }
-        ${this._view === "day" || this._view === "timeline" ? this._listsBand() : nothing}
+        ${
+          this._view === "day" || this._view === "timeline" || this._view === "tasks"
+            ? this._listsBand()
+            : nothing
+        }
       </ha-card>
       ${this._dialog ? this._renderDialog() : nothing}
       ${this._pingFor !== undefined ? this._renderPing() : nothing}
@@ -2993,6 +2999,152 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
     } catch (_e) {
       this._showToast(this._t("save_failed"));
     }
+  }
+
+  /* ---- tasks view (views: tasks) ------------------------------------ */
+  /** A person's todo lists. */
+  private _personLists(idx: number): string[] {
+    const p = this._persons[idx];
+    return Array.isArray(p?.tasks) ? p.tasks : p?.tasks ? [p.tasks] : [];
+  }
+
+  /**
+   * One column per person with lists: every open task, grouped into overdue,
+   * today, later and without a date. Check off (with undo) and add right here.
+   */
+  private _renderTasks() {
+    const cols = this._persons
+      .map((p, i) => [p, i] as const)
+      .filter(([, i]) => !this._isOff(i) && this._personLists(i).length > 0);
+    if (cols.length === 0) {
+      return html`<div class="tasksview empty">${this._t("tasks_none")}</div>`;
+    }
+    const today = startOfDay(new Date());
+    const tomorrow = addDays(today, 1);
+    const now = Date.now();
+    const fmt = new Intl.DateTimeFormat(this.hass.locale?.language || undefined, {
+      weekday: "short",
+      day: "numeric",
+      month: "short",
+    });
+    return html`<div class="tasksview">
+      ${cols.map(([p, i]) => {
+        const items: Array<BoardTask & { group: number }> = [];
+        for (const entity of this._personLists(i)) {
+          for (const it of this._tasks[entity] ?? []) {
+            if (it.status !== "needs_action") continue;
+            if (this._search && !matchesQuery(this._search, [it.summary, p.name])) continue;
+            const due = it.due ? taskDeadline(it.due) : undefined;
+            const ok = due && !isNaN(due.getTime());
+            const group = !ok
+              ? 3
+              : due!.getTime() < now
+                ? 0
+                : due!.getTime() < tomorrow.getTime()
+                  ? 1
+                  : 2;
+            items.push({
+              personIdx: i,
+              entity,
+              uid: it.uid,
+              summary: it.summary,
+              due: ok ? due! : new Date(8.64e15),
+              allDayDue: !it.due || it.due.length <= 10,
+              overdue: group === 0,
+              group,
+            });
+          }
+        }
+        items.sort((a, b) => a.group - b.group || a.due.getTime() - b.due.getTime());
+        const c = personColor(p, i, this._palette);
+        const name = this._personName(p, i);
+        const heads = ["tasks_overdue", "tasks_today", "tasks_later", "tasks_nodate"];
+        return html`<section class="tcol" style="--pc:${c}" aria-label=${name}>
+          <div class="thead">
+            ${this._avatar(p, i)}
+            <span class="tname">${name}</span>
+            <span class="tcount"
+              >${this._t("tasks_open").replace("{n}", String(items.length))}</span
+            >
+          </div>
+          ${[0, 1, 2, 3].map((g) => {
+            const list = items.filter((t) => t.group === g);
+            if (!list.length) return nothing;
+            return html`<div class="tgroup ${g === 0 ? "late" : ""}">
+              <div class="tglabel">${this._t(heads[g])}</div>
+              ${list.map(
+                (t) =>
+                  html`<div class="titem ${t.overdue ? "overdue" : ""}">
+                    ${this._taskCheckBox(t)}
+                    <button class="taskopen" @click=${(e: Event) => this._openTask(e, t)}>
+                      <span class="tasktext">${this._taskTitle(t)}</span>
+                      ${
+                        g === 3
+                          ? nothing
+                          : html`<span class="tasktime"
+                              >${
+                                g === 1
+                                  ? t.allDayDue
+                                    ? ""
+                                    : formatTime(this.hass, t.due)
+                                  : fmt.format(t.due)
+                              }</span
+                            >`
+                      }
+                    </button>
+                  </div>`,
+              )}
+            </div>`;
+          })}
+          ${items.length === 0 ? html`<div class="tdone">${this._t("tasks_all_done")}</div>` : nothing}
+          ${this._tasksViewAdder(i, today)}
+        </section>`;
+      })}
+    </div>`;
+  }
+
+  /** "+ Task" in the tasks view: due today where the list keeps dates, else without one. */
+  private _tasksViewAdder(idx: number, today: Date) {
+    if (this._locked) return nothing;
+    const lists = this._personLists(idx);
+    const dated = lists.find(
+      (e) => (Number(this.hass.states[e]?.attributes?.supported_features) & 16) !== 0,
+    );
+    const list = dated ?? lists[0];
+    if (!list) return nothing;
+    const draft = this._listDraft[`p${idx}`] ?? "";
+    const name = this._personName(this._persons[idx], idx);
+    return html`<form
+      class="listform"
+      @submit=${async (e: Event) => {
+        e.preventDefault();
+        const text = (this._listDraft[`p${idx}`] ?? "").trim();
+        this._listDraft = { ...this._listDraft, [`p${idx}`]: "" };
+        if (!text) return;
+        try {
+          await this.hass.callService("todo", "add_item", {
+            entity_id: list,
+            item: text,
+            ...(dated ? { due_date: toLocalDate(today) } : {}),
+          });
+          this._taskSig[list] = "";
+          this._maybeFetchTasks();
+        } catch (_e) {
+          this._showToast(this._t("save_failed"));
+        }
+      }}
+    >
+      <input
+        aria-label="${this._t("task_add")}: ${name}"
+        placeholder="＋ ${this._t("task_add")}"
+        .value=${draft}
+        @input=${(e: Event) =>
+          (this._listDraft = {
+            ...this._listDraft,
+            [`p${idx}`]: (e.target as HTMLInputElement).value,
+          })}
+      />
+    </form>`;
   }
 
   /** "3 overdue" next to the title (show_overdue); nothing while all is done. */
@@ -6892,6 +7044,101 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
     .agenda-row.checkable .taskopen {
       display: inline;
       min-height: 0;
+    }
+    .tasksview {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+      padding: 12px;
+    }
+    .tasksview.empty {
+      display: block;
+      color: var(--fb-small-text, var(--secondary-text-color));
+      text-align: center;
+      padding: 32px 16px;
+    }
+    .tcol {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      min-width: 0;
+      padding: 10px;
+      border-radius: var(--fb-radius, 10px);
+      border-top: 4px solid var(--pc);
+      background: var(--secondary-background-color);
+    }
+    .thead {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 600;
+    }
+    .tname {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .tcount {
+      margin-left: auto;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--fb-small-text, var(--secondary-text-color));
+      white-space: nowrap;
+    }
+    .tgroup {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .tglabel {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--fb-small-text, var(--secondary-text-color));
+      margin-top: 4px;
+    }
+    .tgroup.late .tglabel {
+      color: var(--primary-text-color);
+    }
+    .titem {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      padding-right: 8px;
+      border-radius: var(--fb-radius-sm, 6px);
+      background: var(--card-background-color, #fff);
+      font-size: 14px;
+      color: var(--pc);
+    }
+    .titem.overdue {
+      box-shadow: inset 0 0 0 1px var(--warning-color, #ffa600);
+    }
+    .titem .taskopen {
+      color: var(--primary-text-color);
+      min-height: 36px;
+    }
+    .titem .tasktext {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      min-width: 0;
+    }
+    .titem .tasktime {
+      margin-left: auto;
+      font-size: 12px;
+      color: var(--fb-small-text, var(--secondary-text-color));
+      white-space: nowrap;
+    }
+    .titem .taskbox.check {
+      width: 22px;
+      height: 22px;
+      line-height: 19px;
+      margin: 6px 4px 6px 8px;
+    }
+    .tdone {
+      font-size: 13px;
+      color: var(--fb-small-text, var(--secondary-text-color));
+      padding: 6px 0;
     }
     .lists {
       display: grid;

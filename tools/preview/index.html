@@ -171,7 +171,7 @@ el.setConfig({
   type:"custom:family-board-card",
   title: T.title,
   view: Q.get("view") || "day",
-  views:["now","day","timeline","week","month","agenda"],
+  views:["now","day","timeline","week","month","agenda",...(Q.has("tasks")?["tasks"]:[])],
   weather_entity: Q.has("noweather") ? undefined : "weather.home",
   family_calendars: Q.has("nofamily") ? undefined : ["calendar.muell","calendar.ferien","calendar.familie"],
   calendars: { "calendar.muell": { icon: "mdi:trash-can", color: "#EAB308" },

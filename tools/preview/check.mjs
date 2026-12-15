@@ -832,6 +832,51 @@ for (const [view, dark, width] of [
   await page.close();
 }
 
+/* --- tasks view ------------------------------------------------------- */
+for (const [dark, width] of [
+  [false, 1400],
+  [true, 1400],
+  [false, 400],
+]) {
+  const name = `${width}px${dark ? ", dunkel" : ""}`;
+  const { page, errors } = await open({ view: "tasks", dark, width, extra: "&tasks=1" });
+  const r = await page.evaluate(() => {
+    const root = document.querySelector("family-board-card").shadowRoot;
+    return {
+      cols: root.querySelectorAll(".tcol").length,
+      items: root.querySelectorAll(".titem").length,
+    };
+  });
+  check(
+    `Aufgaben-Ansicht: Spalten und Aufgaben (${name})`,
+    r.cols === 2 && r.items === 4,
+    JSON.stringify(r),
+  );
+  const found = await axe(page, null, { rules: { "color-contrast": { enabled: false } } });
+  check(`axe: Aufgaben-Ansicht ohne Fehler (${name})`, found.length === 0, found.join(", "));
+  const contrast = await axe(
+    page,
+    { include: [{ fromShadowDom: ["family-board-card", ".tasksview"] }] },
+    { runOnly: ["color-contrast"] },
+  );
+  check(
+    `Kontrast ausreichend: Aufgaben-Ansicht (${name})`,
+    contrast.length === 0,
+    contrast.join(", "),
+  );
+  const bleed = await page.evaluate(() => {
+    const el = document.querySelector("family-board-card");
+    return el.scrollWidth - el.clientWidth;
+  });
+  check(`Aufgaben-Ansicht läuft bei ${width}px nicht seitlich aus`, bleed <= 0, `${bleed}px`);
+  check(
+    `keine Konsolenfehler (Aufgaben-Ansicht, ${name})`,
+    errors.length === 0,
+    errors.join(" | "),
+  );
+  await page.close();
+}
+
 /* --- lists, meal plan and quick add (day view, writable) ------------- */
 for (const [dark, width] of [
   [false, 1400],

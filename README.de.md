@@ -59,6 +59,7 @@ Ein Familienkalender bzw. „Wer ist wann wo"-Board für [Home Assistant](https:
 - **Agenda-/Listenansicht** – chronologische Terminliste, nach Tagen gruppiert; ideal fürs Handy.
 - **Fällige Aufgaben** – optional zeigt das Board offene `todo.*`-Aufgaben, die heute fällig oder überfällig sind, als Chips in der Ganztagszeile und in der Agenda. Funktioniert mit jeder To-do-Integration (Apple Erinnerungen, Todoist, Google Tasks, Bring!, lokale Listen) und **braucht keine weitere Karte**; wer keine Listen zuordnet, merkt nichts davon.
 - **Aufgaben im Board** – mit `task_check: true` bekommt jede Aufgabe ein Kästchen: ein Tipp hakt sie in ihrer Liste ab, „Rückgängig“ holt sie zurück. Ein Feld „＋ Aufgabe“ unter jeder Person legt eine Aufgabe für den angezeigten Tag an (in der ersten ihrer Listen, die Fälligkeitsdaten kennt). `show_overdue: true` zeigt „2 überfällig“ neben dem Titel, bis alles erledigt ist. Mit `auto_icons` bekommen auch Aufgaben ihr Symbol – 🦷, 🎒, 🧸 –, so finden Kinder, die noch nicht lesen, ihre Sachen.
+- **Ansicht „Aufgaben“** – `tasks` in `views` aufnehmen gibt den Aufgaben eine eigene Seite: eine Spalte pro Person mit allen offenen Aufgaben, gruppiert nach überfällig, heute, demnächst und ohne Datum. Abhaken mit Rückgängig, unten in jeder Spalte eine Aufgabe anlegen; die `lists` stehen darunter.
 - **Listen nebeneinander** – `lists: [todo.einkauf, todo.haushalt]` stellt beliebige Todo-Listen (Bring!, lokal, Todoist …) unter der Tagesansicht nebeneinander: abhaken mit Rückgängig, neuen Eintrag direkt dort anlegen.
 - **Essensplan** – `meal_calendars` nimmt den Kalender eures Essensplans (die Essensplan-Kalender von Mealie oder einen lokalen Kalender). Das Essen des Tages steht vorne mit 🍽; ein Tipp zeigt Beschreibung und Zutaten – Aufzählungszeilen oder die Zeilen unter „Zutaten:“. Mit `shopping_list: todo.einkauf` setzt ein Tipp die fehlenden Zutaten auf die Liste; was schon draufsteht, wird übersprungen.
 - **Termin per Satz** – `quick_add: true` bringt einen ＋-Knopf: „Ben Fußball Samstag 11 Uhr“, „Mia Schwimmen jeden Dienstag 17:30“ oder „Zahnarzt Zoé 8.1. 9:15“ tippen (Deutsch oder Englisch), und der gewohnte Dialog für neue Termine öffnet sich fertig ausgefüllt – Person, Tag, Uhrzeit, Wiederholung und Titel – zum Prüfen und Speichern. Läuft komplett in der Karte, ohne KI, ohne Cloud.
@@ -84,7 +85,7 @@ Ein Familienkalender bzw. „Wer ist wann wo"-Board für [Home Assistant](https:
 - **Barrierearm** – komplett per Tastatur bedienbar (Pfeiltasten in den Tab-Leisten, der Fokus springt in den Dialog und bleibt dort bis Esc), Screenreader lesen Termine mit Titel, Uhrzeit und Person vor. In jeder Ansicht mit axe-core geprüft.
 - **Auto-Symbole** – optional bekommt jeder Termin per Stichwort ein passendes Emoji (Arzt → 🩺, Sport → 🏃, Geburtstag → 🎂, Schule → 🎒 …); eigene Regeln möglich. Titel, die schon ein Emoji haben, bleiben unberührt.
 - **Zeitstrahl-Ansicht** – Personen als Zeilen links, die Zeit läuft horizontal: Termine als Balken auf einem Zeitstrahl (Gantt-Stil); überlappende Termine stapeln sich in Unterzeilen.
-- **Ansichten wählbar** – im Editor festlegen, welche Umschalter (Jetzt/Tag/Zeitstrahl/Woche/Monat/Agenda) erscheinen.
+- **Ansichten wählbar** – im Editor festlegen, welche Umschalter (Jetzt/Tag/Zeitstrahl/Woche/Monat/Agenda/Aufgaben) erscheinen.
 - **Wochen-Navigation** – vor/zurück blättern, ein Klick auf den Datumsbereich springt zurück zu „heute". Mit `swipe: true` blättert auf Touchscreens auch Wischen: einen Tag in Tagesansicht und Zeitstrahl, eine Woche in Woche und Agenda, einen Monat in der Monatsansicht. Wo das Board selbst seitlich scrollt (ein breiter Zeitstrahl auf dem Handy), gewinnt das Scrollen.
 - **Theme-aware** – übernimmt Farben und Schrift des aktiven Dashboard-Themes (nutzt durchgehend HA-CSS-Variablen).
 - **Suche** – `show_search: true` bringt einen 🔍-Knopf: Ein Wort eintippen, und das Board zeigt nur Termine, die es enthalten – im Titel, Ort, in den Notizen oder im Namen der Person, ohne Rücksicht auf Groß-/Kleinschreibung und Akzente; mehrere Wörter müssen alle passen. Statuszeile und Warnungen treten beim Suchen zurück, Erinnerungen laufen weiter, private Termine werden nie gefunden.
@@ -194,7 +195,7 @@ persons:
 | `auto_return`   | number  | `0`     | Kiosk: nach X Minuten ohne Berührung zurück zur Startansicht/heute (0 = aus) |
 | `title`          | string  | –       | Eigener Kartentitel (Default: lokalisiert „Familienplan") |
 | `view`          | string  | `day`   | Startansicht: `now`, `day`, `timeline`, `week`, `month` oder `agenda` |
-| `views`         | Liste   | alle außer `now` | Welche Ansichten im Umschalter erscheinen, z. B. `[now, day, agenda]` |
+| `views`         | Liste   | alle außer `now` und `tasks` | Welche Ansichten im Umschalter erscheinen, z. B. `[now, day, agenda, tasks]` |
 | `time_grid`     | number  | `30`    | Raster der Zeitleiste in Minuten |
 | `start_hour`    | number  | `6`     | Erste sichtbare Stunde |
 | `end_hour`      | number  | `22`    | Letzte sichtbare Stunde |

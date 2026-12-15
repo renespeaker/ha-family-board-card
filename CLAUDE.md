@@ -22,6 +22,12 @@ columns. Maintainer: renespeaker. Sister project: Family Task Card
 - No model names in commits, PRs or release notes.
 
 ## Board and Task Card are independent
+**Decision (maintainer, Dec 2026): the board is the hub.** Tasks, lists, meal
+plan and a "tasks" view live in the board, built only on `todo.*`/`calendar.*`.
+Points, levels, rewards, kid mode, chore rotation and the points ledger stay in
+the Task Card, which remains a separate, optional add-on. No merge of the code
+bases, no runtime dependency in either direction.
+
 Users may run only the board, only the task card, or both. Neither may depend
 on the other at runtime – only on HA entities (`person.*`, `calendar.*`,
 `todo.*`, `weather.*`). Separate versions and releases; the other card may only
