@@ -1327,6 +1327,67 @@ describe("checking tasks off (task_check) and the overdue counter", () => {
   });
 });
 
+describe("meal plan (meal_calendars, shopping_list)", () => {
+  const meal = {
+    uid: "m1",
+    summary: "Linsensuppe",
+    description: "Für kalte Tage.\nZutaten:\nLinsen\nKarotten\nWürstchen",
+    start: { date: "2026-09-11" },
+    end: { date: "2026-09-12" },
+  };
+  const cfg: Partial<FamilyBoardConfig> = {
+    view: "day",
+    views: ["day"],
+    start_hour: 7,
+    end_hour: 20,
+    persons: [{ name: "Anna" }],
+    meal_calendars: "calendar.essen",
+    shopping_list: "todo.einkauf",
+  };
+  const opts = {
+    calendars: { "calendar.essen": [meal] },
+    todos: { "todo.einkauf": [{ uid: "k", summary: "karotten", status: "needs_action" }] },
+  };
+  const settle = async (el: { updateComplete: Promise<unknown> }) => {
+    for (let i = 0; i < 4; i++) {
+      await vi.advanceTimersByTimeAsync(0);
+      await el.updateComplete;
+    }
+  };
+
+  it("shows the meal as a button with the cutlery icon", async () => {
+    const { root } = await mount(cfg, opts);
+    const chip = root.querySelector("button.famchip.meal");
+    expect(chip?.textContent).toContain("Linsensuppe");
+    expect((chip?.querySelector("ha-icon") as unknown as { icon: string }).icon).toBe(
+      "mdi:silverware-fork-knife",
+    );
+  });
+
+  it("lists the ingredients and puts only the missing ones on the list", async () => {
+    const m = await mount(cfg, opts);
+    m.root.querySelector<HTMLButtonElement>("button.famchip.meal")!.click();
+    await settle(m.el as unknown as { updateComplete: Promise<unknown> });
+    expect(m.texts(".mealing li")).toEqual(["Linsen", "Karotten ✓", "Würstchen"]);
+    expect(m.root.querySelector(".mealtext")?.textContent).toBe("Für kalte Tage.");
+    const shop = m.root.querySelector<HTMLButtonElement>(".mealshop")!;
+    expect(shop.textContent?.replace(/\s+/g, " ").trim()).toBe("🛒 2 auf einkauf setzen");
+    shop.click();
+    await settle(m.el as unknown as { updateComplete: Promise<unknown> });
+    expect(m.serviceCalls.map((c) => c.data.item)).toEqual(["Linsen", "Würstchen"]);
+    expect(m.serviceCalls.every((c) => c.data.entity_id === "todo.einkauf")).toBe(true);
+    expect(m.root.querySelector(".mealmenu")).toBeNull();
+  });
+
+  it("offers no shopping button without a list", async () => {
+    const m = await mount({ ...cfg, shopping_list: undefined }, opts);
+    m.root.querySelector<HTMLButtonElement>("button.famchip.meal")!.click();
+    await settle(m.el as unknown as { updateComplete: Promise<unknown> });
+    expect(m.root.querySelector(".mealshop")).toBeNull();
+    expect(m.root.querySelectorAll(".mealing li")).toHaveLength(3);
+  });
+});
+
 describe("quick add (quick_add)", () => {
   const persons = [
     { name: "Mia", calendar: "calendar.mia" },

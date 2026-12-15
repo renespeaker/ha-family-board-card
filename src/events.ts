@@ -991,3 +991,33 @@ export function parseQuickAdd(text: string, names: string[], now: Date): QuickAd
   if (out.title) out.title = out.title[0].toUpperCase() + out.title.slice(1);
   return out;
 }
+
+/**
+ * Ingredients from a meal's description: the bullet lines ("- 500 g Mehl",
+ * "• Eier"), or every line after a "Zutaten:" / "Ingredients:" heading up to
+ * the next empty line. Plain prose without either gives nothing - a recipe
+ * description is not a shopping list.
+ */
+export function ingredientLines(description: string | undefined): string[] {
+  if (!description) return [];
+  const lines = description.split(/\r?\n/).map((l) => l.trim());
+  const out: string[] = [];
+  let inList = false;
+  for (const line of lines) {
+    if (/^(zutaten|ingredients|einkauf|shopping)\s*:?\s*$/i.test(line)) {
+      inList = true;
+      continue;
+    }
+    const bullet = line.match(/^(?:[-*•–·]|\d+[.)])\s+(.+)$/);
+    if (bullet) {
+      out.push(bullet[1].trim());
+      continue;
+    }
+    if (!line) {
+      inList = false;
+      continue;
+    }
+    if (inList) out.push(line);
+  }
+  return out.filter(Boolean);
+}

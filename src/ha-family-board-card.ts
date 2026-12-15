@@ -28,6 +28,7 @@ import {
   type Driver,
   buildRrule,
   parseQuickAdd,
+  ingredientLines,
   RepeatFreq,
   liveToApiEvent,
   afterAnyPrefix,
@@ -136,6 +137,8 @@ export interface FamilyBoardConfig extends LovelaceCardConfig {
   show_search?: boolean; // a search button: show only events matching a text. default false
   task_check?: boolean; // tasks get a box to check them off right on the board. default false
   show_overdue?: boolean; // "3 overdue" next to the title while tasks are overdue. default false
+  meal_calendars?: string | string[]; // calendar.* with the meal plan (Mealie, a local one …): shown first, with 🍽
+  shopping_list?: string; // todo.* list that a meal's ingredients go into
   quick_add?: boolean; // a "new event" field that reads "Ben football Saturday 11am". default false
   lists?: string | string[]; // todo.* lists shown side by side below the day view (shopping, chores …)
   lock?: boolean; // only admins may create, edit, move or delete; everyone can still check off. default false
@@ -1232,6 +1235,8 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
     const pin = this._config?.pinboard;
     if (typeof pin === "string" && pin.startsWith("todo.")) out.push(pin);
     for (const e of this._listEntities()) if (!out.includes(e)) out.push(e);
+    const shop = this._config?.shopping_list;
+    if (typeof shop === "string" && shop.startsWith("todo.") && !out.includes(shop)) out.push(shop);
     for (const p of this._persons) {
       const lists = Array.isArray(p.tasks) ? p.tasks : p.tasks ? [p.tasks] : [];
       for (const e of lists) if (e && !out.includes(e)) out.push(e);
@@ -1839,14 +1844,26 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
   /** Shared family calendars (holidays, bin collection …), not tied to a person. */
   private _familyCals(): string[] {
     const f = this._config.family_calendars;
-    return (Array.isArray(f) ? f : f ? [f] : []).filter(Boolean);
+    const fam = (Array.isArray(f) ? f : f ? [f] : []).filter(Boolean);
+    // meal plans travel with the family calendars: fetched, cached and shown alike
+    return [...fam, ...this._mealCals().filter((c) => !fam.includes(c))];
+  }
+
+  /** Calendars of the meal plan (meal_calendars). */
+  private _mealCals(): string[] {
+    const m = this._config?.meal_calendars;
+    return (Array.isArray(m) ? m : m ? [m] : []).filter(Boolean);
   }
 
   /** Family events touching the given local day. */
   private _familyOn(date: Date): RawEvent[] {
     const from = startOfDay(date).getTime();
     const to = addDays(startOfDay(date), 1).getTime();
-    return this._family.filter((r) => r.start.getTime() < to && r.end.getTime() > from);
+    const meals = this._mealCals();
+    const isMeal = (r: RawEvent) => (meals.includes(r.calendar) ? 0 : 1);
+    return this._family
+      .filter((r) => r.start.getTime() < to && r.end.getTime() > from)
+      .sort((a, b) => isMeal(a) - isMeal(b)); // what's for dinner comes first
   }
 
   /** One family event as a chip: icon, time (if it starts that day), title. */
@@ -1857,6 +1874,23 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
     const starts = toLocalDate(r.start) === toLocalDate(date);
     const time = !r.allDay && starts ? formatTime(this.hass, r.start) : "";
     const label = `${this._shown(r.summary, r.start)}${time ? `, ${time}` : ""} (${this._calLabel(r.calendar)})`;
+    if (this._mealCals().includes(r.calendar)) {
+      // a meal opens: description, ingredients and "onto the shopping list"
+      return html`<button
+        class="famchip meal"
+        style="--fc:${color}"
+        title=${label}
+        aria-label=${label}
+        @click=${(e: Event) => {
+          e.stopPropagation();
+          this._meal = r;
+        }}
+      >
+        ${icon ? html`<ha-icon .icon=${icon}></ha-icon>` : nothing}<span class="famtext"
+          >${this._shown(r.summary, r.start)}</span
+        >
+      </button>`;
+    }
     return html`<span class="famchip" style="--fc:${color}" title=${label}>
       ${icon ? html`<ha-icon .icon=${icon}></ha-icon>` : nothing}${emoji}${
         time ? html`<b>${time}</b> ` : nothing
@@ -1999,7 +2033,9 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
   }
   /** Optional mdi icon configured for a calendar. */
   private _calIcon(entity?: string): string | undefined {
-    return this._calMeta(entity).icon;
+    const icon = this._calMeta(entity).icon;
+    if (icon || !entity) return icon;
+    return this._mealCals().includes(entity) ? "mdi:silverware-fork-knife" : undefined;
   }
   /** Small inline icon element for an event's calendar (or nothing). */
   private _calIconEl(e: BoardEvent) {
@@ -2612,7 +2648,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
       </ha-card>
       ${this._dialog ? this._renderDialog() : nothing}
       ${this._pingFor !== undefined ? this._renderPing() : nothing}
-      ${this._toast ? this._renderToast() : nothing}
+      ${this._meal ? this._renderMeal() : nothing} ${this._toast ? this._renderToast() : nothing}
     `;
   }
 
@@ -4095,6 +4131,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
   @state() private _taskDraft?: { idx: number; text: string };
   @state() private _listDraft: Record<string, string> = {};
   @state() private _quickOpen = false;
+  @state() private _meal?: RawEvent;
   @state() private _quickText = "";
   /* ---- search (show_search) ---------------------------------- */
   private _searchButton() {
@@ -4376,6 +4413,108 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
     if (this._toastTimer) clearTimeout(this._toastTimer);
     action?.run();
   };
+
+  /** The ingredients of a meal and which of them are still missing on the list. */
+  private _mealNeeds(r: RawEvent): { all: string[]; missing: string[] } {
+    const all = ingredientLines(r.description);
+    const shop = this._config.shopping_list;
+    const open = new Set(
+      (shop ? (this._tasks[shop] ?? []) : [])
+        .filter((t) => t.status === "needs_action")
+        .map((t) => t.summary.trim().toLowerCase()),
+    );
+    return { all, missing: all.filter((i) => !open.has(i.toLowerCase())) };
+  }
+
+  private _renderMeal() {
+    const r = this._meal!;
+    const close = () => (this._meal = undefined);
+    const shop = this._config.shopping_list;
+    const shopOk = !!shop && !!this.hass.states[shop];
+    const { all, missing } = this._mealNeeds(r);
+    const day = new Intl.DateTimeFormat(this.hass.locale?.language || undefined, {
+      weekday: "long",
+      day: "numeric",
+      month: "long",
+    }).format(r.start);
+    const prose = (r.description ?? "")
+      .split(/\r?\n/)
+      .filter(
+        (l) =>
+          l.trim() &&
+          !all.some((i) => l.includes(i)) &&
+          !/^(zutaten|ingredients)\s*:?$/i.test(l.trim()),
+      )
+      .join("\n");
+    return html`<div class="backdrop" @click=${close}></div>
+      <div
+        class="pingmenu mealmenu"
+        role="dialog"
+        aria-modal="true"
+        aria-label=${r.summary}
+        @keydown=${(k: KeyboardEvent) => {
+          if (k.key === "Escape") close();
+        }}
+      >
+        <div class="pinghead"><span aria-hidden="true">🍽</span> ${r.summary}</div>
+        <div class="mealday">${day}</div>
+        ${prose ? html`<div class="mealtext">${prose}</div>` : nothing}
+        ${
+          all.length
+            ? html`<div class="meallabel">${this._t("meal_ingredients")}</div>
+                <ul class="mealing">
+                  ${all.map(
+                    (i) =>
+                      html`<li class=${missing.includes(i) ? "" : "have"}>
+                        ${i}${missing.includes(i) ? nothing : html` <small>✓</small>`}
+                      </li>`,
+                  )}
+                </ul>`
+            : nothing
+        }
+        ${
+          shopOk && all.length
+            ? html`<button
+                class="pingtopic mealshop"
+                ?disabled=${missing.length === 0}
+                @click=${() => this._mealShop(r)}
+              >
+                🛒
+                ${
+                  missing.length
+                    ? this._t("meal_to_list")
+                        .replace("{n}", String(missing.length))
+                        .replace("{list}", this._calLabel(shop!))
+                    : this._t("meal_all_there")
+                }
+              </button>`
+            : nothing
+        }
+        <button class="pingcancel" @click=${close}>${this._t("close")}</button>
+      </div>`;
+  }
+
+  /** Put what is missing onto the shopping list, one item per ingredient. */
+  private async _mealShop(r: RawEvent): Promise<void> {
+    const shop = this._config.shopping_list;
+    if (!shop) return;
+    const { missing } = this._mealNeeds(r);
+    this._meal = undefined;
+    try {
+      for (const item of missing) {
+        await this.hass.callService("todo", "add_item", { entity_id: shop, item });
+      }
+      this._taskSig[shop] = ""; // read the list again
+      this._maybeFetchTasks();
+      this._showToast(
+        this._t("meal_added")
+          .replace("{n}", String(missing.length))
+          .replace("{list}", this._calLabel(shop)),
+      );
+    } catch (_e) {
+      this._showToast(this._t("save_failed"));
+    }
+  }
 
   private _renderPing() {
     const i = this._pingFor!;
@@ -5797,6 +5936,44 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
       font: inherit;
       font-size: 15px;
       cursor: pointer;
+    }
+    button.famchip.meal {
+      font-family: inherit;
+      cursor: pointer;
+    }
+    button.famchip.meal:hover,
+    button.famchip.meal:focus-visible {
+      border-style: solid;
+    }
+    .mealmenu {
+      max-width: min(440px, calc(100vw - 32px));
+    }
+    .mealday,
+    .meallabel {
+      font-size: 13px;
+      color: var(--secondary-text-color);
+    }
+    .meallabel {
+      font-weight: 600;
+      margin-top: 4px;
+    }
+    .mealtext {
+      font-size: 14px;
+      white-space: pre-line;
+    }
+    .mealing {
+      margin: 0;
+      padding-left: 20px;
+      font-size: 14px;
+      max-height: 40vh;
+      overflow: auto;
+    }
+    .mealing li.have {
+      color: var(--secondary-text-color);
+    }
+    .mealshop:disabled {
+      opacity: 0.6;
+      cursor: default;
     }
     .pingtopic small {
       color: var(--secondary-text-color);

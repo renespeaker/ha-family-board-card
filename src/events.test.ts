@@ -27,6 +27,7 @@ import {
   DAY_MS,
   BoardEvent,
   parseQuickAdd,
+  ingredientLines,
 } from "./events";
 
 // A Monday at local midnight for deterministic week math.
@@ -873,5 +874,23 @@ describe("parseQuickAdd", () => {
     expect(q("Ben Ausflug Samstag").date).toBe("2026-09-12");
     expect(q("Ben Ausflug Samstag").startMin).toBeUndefined();
     expect(q("Ben irgendwas")).toMatchObject({ person: 2, title: "Irgendwas", date: "" });
+  });
+});
+
+describe("ingredientLines", () => {
+  it("takes bullet lines", () => {
+    expect(ingredientLines("Lecker!\n- 500 g Linsen\n• 2 Karotten\n* Würstchen")).toEqual([
+      "500 g Linsen",
+      "2 Karotten",
+      "Würstchen",
+    ]);
+  });
+  it("takes the lines below a heading up to an empty line", () => {
+    expect(ingredientLines("Zutaten:\nMehl\nEier\n\nAlles verrühren.")).toEqual(["Mehl", "Eier"]);
+    expect(ingredientLines("Ingredients\n1. flour\n2. milk")).toEqual(["flour", "milk"]);
+  });
+  it("gives nothing for plain prose or no description", () => {
+    expect(ingredientLines("Ein herzhafter Eintopf für kalte Tage.")).toEqual([]);
+    expect(ingredientLines(undefined)).toEqual([]);
   });
 });
