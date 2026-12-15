@@ -135,6 +135,8 @@ export interface FamilyBoardConfig extends LovelaceCardConfig {
   show_search?: boolean; // a search button: show only events matching a text. default false
   task_check?: boolean; // tasks get a box to check them off right on the board. default false
   show_overdue?: boolean; // "3 overdue" next to the title while tasks are overdue. default false
+  lists?: string | string[]; // todo.* lists shown side by side below the day view (shopping, chores …)
+  lock?: boolean; // only admins may create, edit, move or delete; everyone can still check off. default false
   palette?: string; // person colours: default, pastel, vivid, earth, colorblind
   accent_color?: string; // highlight colour (selected tab, today); default: the theme's
   now_color?: string; // colour of the now line; default: the theme's error colour
@@ -1214,11 +1216,20 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
     await this._maybeFetch();
   }
 
+  /** The lists of the `lists` option, only real todo entities. */
+  private _listEntities(): string[] {
+    const l = this._config?.lists;
+    return (Array.isArray(l) ? l : l ? [l] : []).filter(
+      (e) => typeof e === "string" && e.startsWith("todo."),
+    );
+  }
+
   /** Every `todo.*` list assigned to a person, deduplicated. */
   private _taskEntities(): string[] {
     const out: string[] = [];
     const pin = this._config?.pinboard;
     if (typeof pin === "string" && pin.startsWith("todo.")) out.push(pin);
+    for (const e of this._listEntities()) if (!out.includes(e)) out.push(e);
     for (const p of this._persons) {
       const lists = Array.isArray(p.tasks) ? p.tasks : p.tasks ? [p.tasks] : [];
       for (const e of lists) if (e && !out.includes(e)) out.push(e);
@@ -1873,7 +1884,8 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
     return this._writableCals(p).length > 0;
   }
   private _calFeatures(entity?: string): number {
-    if (!entity) return 0;
+    // a locked board treats every calendar as read-only: no create, edit, drag or delete
+    if (!entity || this._locked) return 0;
     const st = this.hass.states[entity];
     return Number(st?.attributes?.supported_features ?? 0);
   }
@@ -2592,6 +2604,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
                     ? this._renderMonth()
                     : this._renderAgenda()
         }
+        ${this._view === "day" || this._view === "timeline" ? this._listsBand() : nothing}
       </ha-card>
       ${this._dialog ? this._renderDialog() : nothing}
       ${this._pingFor !== undefined ? this._renderPing() : nothing}
@@ -2767,7 +2780,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
         >
           ${this._taskCheckBox(t)}
           <button class="taskopen" @click=${(e: Event) => this._openTask(e, t)}>
-            <span class="tasktext">${t.summary}</span>
+            <span class="tasktext">${this._taskTitle(t)}</span>
             ${time ? html`<span class="tasktime">${time}</span>` : nothing}
           </button>
         </div>
@@ -2788,7 +2801,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
         }}
       >
         <span class="taskbox">${t.overdue ? "!" : "\u2713"}</span>
-        <span class="tasktext">${t.summary}</span>
+        <span class="tasktext">${this._taskTitle(t)}</span>
         ${time ? html`<span class="tasktime">${time}</span>` : nothing}
       </div>
     `;
@@ -2809,6 +2822,11 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
     </button>`;
   }
 
+  /** lock: a non-admin on this screen may look and check off, nothing more. */
+  private get _locked(): boolean {
+    return this._config.lock === true && !(this.hass as any)?.user?.is_admin;
+  }
+
   private _openTask(e: Event, t: BoardTask): void {
     e.stopPropagation();
     this._moreInfo(t.entity);
@@ -2818,7 +2836,10 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
    * Check a task off (or back on, for undo). The board shows the result at
    * once; if Home Assistant refuses, the item comes back and a toast says so.
    */
-  private async _checkTask(t: BoardTask, done: boolean): Promise<void> {
+  private async _checkTask(
+    t: Pick<BoardTask, "entity" | "uid" | "summary">,
+    done: boolean,
+  ): Promise<void> {
     const status = done ? "completed" : "needs_action";
     this._setTaskStatus(t.entity, t.uid, status);
     try {
@@ -2846,6 +2867,86 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
       ...this._tasks,
       [entity]: items.map((i) => (i.uid === uid ? { ...i, status } : i)),
     };
+  }
+
+  /** A task's title, with the auto_icons emoji in front (also helps kids who cannot read yet). */
+  private _taskTitle(t: BoardTask): string {
+    const icon = this._autoIcon(t.summary);
+    return icon ? `${icon} ${t.summary}` : t.summary;
+  }
+
+  /**
+   * The list a new task of this person goes into: the first of their lists
+   * that keeps due dates (a task without one would never show on the board).
+   * Only with task_check, and never on a locked board.
+   */
+  private _addTaskList(idx: number): string | undefined {
+    if (!this._config.task_check || this._locked || this._isOff(idx)) return undefined;
+    const p = this._persons[idx];
+    const lists = Array.isArray(p?.tasks) ? p.tasks : p?.tasks ? [p.tasks] : [];
+    // TodoListEntityFeature.SET_DUE_DATE_ON_ITEM
+    return lists.find(
+      (e) => (Number(this.hass.states[e]?.attributes?.supported_features) & 16) !== 0,
+    );
+  }
+
+  /** "+ Task" under a person's tasks, turning into a small input. */
+  private _taskAdder(idx: number, date: Date) {
+    const list = this._addTaskList(idx);
+    if (!list) return nothing;
+    const name = this._personName(this._persons[idx], idx);
+    if (this._taskDraft?.idx !== idx) {
+      return html`<button
+        class="taskadd"
+        aria-label="${this._t("task_add")}: ${name}"
+        @click=${(e: Event) => {
+          e.stopPropagation();
+          this._taskDraft = { idx, text: "" };
+          this.updateComplete.then(() =>
+            (this.renderRoot.querySelector(".taskform input") as HTMLInputElement | null)?.focus(),
+          );
+        }}
+      >
+        ＋ ${this._t("task_add")}
+      </button>`;
+    }
+    return html`<form
+      class="taskform"
+      @click=${(e: Event) => e.stopPropagation()}
+      @submit=${(e: Event) => this._taskSave(e, list, date)}
+    >
+      <input
+        aria-label="${this._t("task_add")}: ${name}"
+        .value=${this._taskDraft.text}
+        @input=${(e: Event) =>
+          (this._taskDraft = { idx, text: (e.target as HTMLInputElement).value })}
+        @keydown=${(k: KeyboardEvent) => {
+          if (k.key === "Escape") this._taskDraft = undefined;
+        }}
+      />
+      <button type="submit">${this._t("save")}</button>
+    </form>`;
+  }
+
+  private async _taskSave(e: Event, entity: string, date: Date): Promise<void> {
+    e.preventDefault();
+    const text = (this._taskDraft?.text ?? "").trim();
+    this._taskDraft = undefined;
+    if (!text) return;
+    const due = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(
+      date.getDate(),
+    ).padStart(2, "0")}`;
+    try {
+      await this.hass.callService("todo", "add_item", {
+        entity_id: entity,
+        item: text,
+        due_date: due,
+      });
+      this._taskSig[entity] = ""; // read the list again
+      this._maybeFetchTasks();
+    } catch (_e) {
+      this._showToast(this._t("save_failed"));
+    }
   }
 
   /** "3 overdue" next to the title (show_overdue); nothing while all is done. */
@@ -3101,7 +3202,10 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
     const showNow = this._config.show_now_line !== false && this._isRealToday(day);
     const dayDate = this._dateForDay(day);
     const hasAllDay = this._persons.some(
-      (_, i) => this._allDayFor(day, i).length > 0 || this._tasksFor(i, dayDate).length > 0,
+      (_, i) =>
+        this._allDayFor(day, i).length > 0 ||
+        this._tasksFor(i, dayDate).length > 0 ||
+        !!this._addTaskList(i),
     );
 
     return html`
@@ -3164,6 +3268,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
                     (p, i) => html`
                       <div class="allday-cell ${this._isOff(i) ? "off" : ""}">
                         ${this._tasksFor(i, dayDate).map((t) => this._taskChip(t))}
+                        ${this._taskAdder(i, dayDate)}
                         ${this._allDayFor(day, i).map((e) => {
                           const c = this._eventColor(e);
                           const tent = this._isTentative(e);
@@ -3799,7 +3904,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
                 class="taskopen"
                 @click=${(e: Event) => this._openTask(e, t)}
               >
-                ${t.summary}
+                ${this._taskTitle(t)}
               </button></span
             >
             ${meta}
@@ -3823,7 +3928,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
         ${time}
         <span class="agenda-bar" style="background:${c}"></span>
         <span class="agenda-main">
-          <span class="agenda-title">${t.overdue ? "! " : "\u2713 "}${t.summary}</span>
+          <span class="agenda-title">${t.overdue ? "! " : "\u2713 "}${this._taskTitle(t)}</span>
           ${meta}
         </span>
       </div>
@@ -3983,6 +4088,8 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
   @state() private _presence: Record<string, PresenceSpan[]> = {};
   private _presenceKey = "";
   @state() private _pinDraft?: string;
+  @state() private _taskDraft?: { idx: number; text: string };
+  @state() private _listDraft: Record<string, string> = {};
   /* ---- search (show_search) ---------------------------------- */
   private _searchButton() {
     return html`<button
@@ -4234,6 +4341,73 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
       });
     } catch (e) {
       // not allowed: stays hidden here
+    }
+  }
+
+  /**
+   * The `lists` option: todo lists side by side (shopping, household …).
+   * Each item has a box to check it off (with undo), each list a field to add.
+   */
+  private _listsBand() {
+    const lists = this._listEntities().filter((e) => this.hass.states[e]);
+    if (lists.length === 0) return nothing;
+    return html`<div class="lists">
+      ${lists.map((ent) => {
+        const st = this.hass.states[ent];
+        const name = String(st.attributes?.friendly_name ?? ent);
+        const open = (this._tasks[ent] ?? []).filter((t) => t.status === "needs_action");
+        const draft = this._listDraft[ent];
+        return html`<section class="list" aria-label=${name}>
+          <div class="listhead">
+            <span class="listname">${name}</span><span class="listcount">${open.length}</span>
+          </div>
+          <div class="listitems" role="list">
+            ${open.map(
+              (it) =>
+                html`<div class="listitem" role="listitem">
+                  <button
+                    class="taskbox check"
+                    aria-label="${this._t("task_check")}: ${it.summary}"
+                    title=${this._t("task_check")}
+                    @click=${() =>
+                      this._checkTask({ entity: ent, uid: it.uid, summary: it.summary }, true)}
+                  ></button>
+                  <span class="listtext"
+                    >${this._autoIcon(it.summary) ? `${this._autoIcon(it.summary)} ` : ""}${
+                      it.summary
+                    }</span
+                  >
+                </div>`,
+            )}
+          </div>
+          <form class="listform" @submit=${(e: Event) => this._listAdd(e, ent)}>
+            <input
+              aria-label="${this._t("list_add")}: ${name}"
+              placeholder="＋ ${this._t("list_add")}"
+              .value=${draft ?? ""}
+              @input=${(e: Event) =>
+                (this._listDraft = {
+                  ...this._listDraft,
+                  [ent]: (e.target as HTMLInputElement).value,
+                })}
+            />
+          </form>
+        </section>`;
+      })}
+    </div>`;
+  }
+
+  private async _listAdd(e: Event, entity: string): Promise<void> {
+    e.preventDefault();
+    const text = (this._listDraft[entity] ?? "").trim();
+    this._listDraft = { ...this._listDraft, [entity]: "" };
+    if (!text) return;
+    try {
+      await this.hass.callService("todo", "add_item", { entity_id: entity, item: text });
+      this._taskSig[entity] = ""; // read the list again
+      this._maybeFetchTasks();
+    } catch (_e) {
+      this._showToast(this._t("save_failed"));
     }
   }
 
@@ -6116,6 +6290,107 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
     .agenda-row.checkable .taskopen {
       display: inline;
       min-height: 0;
+    }
+    .lists {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 10px;
+      padding: 10px 12px 12px;
+      border-top: 1px solid var(--divider-color);
+    }
+    .list {
+      border: 1px solid var(--divider-color);
+      border-radius: var(--fb-radius, 10px);
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 0;
+    }
+    .listhead {
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+      font-weight: 600;
+      font-size: 14px;
+    }
+    .listcount {
+      margin-left: auto;
+      font-weight: 500;
+      font-size: 12px;
+      color: var(--secondary-text-color);
+    }
+    .listitem {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 14px;
+      min-height: 28px;
+    }
+    .listitem .taskbox.check {
+      margin: 0;
+      width: 20px;
+      height: 20px;
+      line-height: 17px;
+    }
+    .listtext {
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+    .listform input {
+      width: 100%;
+      box-sizing: border-box;
+      font: inherit;
+      font-size: 13px;
+      padding: 5px 8px;
+      border-radius: var(--fb-radius-sm, 5px);
+      border: 1px dashed var(--divider-color);
+      background: transparent;
+      color: var(--primary-text-color);
+    }
+    .taskadd {
+      all: unset;
+      box-sizing: border-box;
+      display: block;
+      width: 100%;
+      margin-bottom: 3px;
+      padding: 3px 8px;
+      border-radius: var(--fb-radius-sm, 5px);
+      border: 1px dashed var(--divider-color);
+      font-size: var(--fb-chip-size, 10.5px);
+      color: var(--secondary-text-color);
+      cursor: pointer;
+    }
+    .taskadd:hover,
+    .taskadd:focus-visible {
+      color: var(--primary-text-color);
+      border-color: var(--secondary-text-color);
+    }
+    .taskform {
+      display: flex;
+      gap: 4px;
+      margin-bottom: 3px;
+    }
+    .taskform input {
+      flex: 1 1 auto;
+      min-width: 0;
+      font: inherit;
+      font-size: 13px;
+      padding: 4px 6px;
+      border-radius: var(--fb-radius-sm, 5px);
+      border: 1px solid var(--divider-color);
+      background: var(--card-background-color, #fff);
+      color: var(--primary-text-color);
+    }
+    .taskform button {
+      border: none;
+      border-radius: var(--fb-radius-sm, 5px);
+      padding: 4px 8px;
+      background: var(--primary-color);
+      color: var(--text-primary-color, #fff);
+      font: inherit;
+      font-size: 12px;
+      cursor: pointer;
     }
     .overdue-pill {
       flex: 0 0 auto;

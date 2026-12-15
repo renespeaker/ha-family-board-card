@@ -1272,12 +1272,166 @@ describe("checking tasks off (task_check) and the overdue counter", () => {
     expect(serviceCalls[0]?.data.status).toBe("completed");
   });
 
+  const dueList = {
+    "todo.ben": {
+      state: "2",
+      last_changed: "2026-09-11T06:00:00+00:00",
+      attributes: { friendly_name: "ben", supported_features: 16 + 1 },
+    },
+  };
+
+  it("adds a task for the person and the day shown, into a list that keeps due dates", async () => {
+    const { el, root, serviceCalls } = await mount(
+      { ...base, task_check: true },
+      { todos, stateObjs: dueList },
+    );
+    root.querySelector<HTMLButtonElement>(".taskadd")!.click();
+    await settle(el);
+    const input = root.querySelector<HTMLInputElement>(".taskform input")!;
+    expect(input.getAttribute("aria-label")).toBe("Aufgabe: Ben");
+    input.value = "Flöte üben";
+    input.dispatchEvent(new Event("input"));
+    root
+      .querySelector<HTMLFormElement>(".taskform")!
+      .dispatchEvent(new Event("submit", { cancelable: true }));
+    await settle(el);
+    expect(serviceCalls).toContainEqual({
+      domain: "todo",
+      service: "add_item",
+      data: { entity_id: "todo.ben", item: "Flöte üben", due_date: "2026-09-11" },
+    });
+    expect(root.querySelector(".taskform")).toBeNull();
+  });
+
+  it("offers no adder for a list without due dates, or when checking off is off", async () => {
+    const plain = await mount({ ...base, task_check: true }, { todos });
+    expect(plain.root.querySelector(".taskadd")).toBeNull();
+    const off = await mount(base, { todos, stateObjs: dueList });
+    expect(off.root.querySelector(".taskadd")).toBeNull();
+  });
+
+  it("puts the auto_icons emoji in front of a task", async () => {
+    const { texts } = await mount(
+      { ...base, task_check: true, auto_icons: true, icon_patterns: ["aufräumen => 🧸"] },
+      { todos },
+    );
+    expect(texts(".taskchip").join(" ")).toContain("🧸 Zimmer aufräumen");
+  });
+
   it("counts overdue tasks next to the title and drops the count when they are done", async () => {
     const { el, root } = await mount({ ...base, task_check: true, show_overdue: true }, { todos });
     expect(root.querySelector(".overdue-pill")?.textContent?.trim()).toBe("1 überfällig");
     root.querySelector<HTMLButtonElement>(".taskchip.overdue .taskbox.check")!.click();
     await settle(el);
     expect(root.querySelector(".overdue-pill")).toBeNull();
+  });
+});
+
+describe("lists side by side (lists)", () => {
+  const cfg: Partial<FamilyBoardConfig> = {
+    view: "day",
+    views: ["day", "week"],
+    start_hour: 7,
+    end_hour: 20,
+    persons: [{ name: "Anna" }],
+    lists: ["todo.einkauf", "todo.haushalt"],
+  };
+  const todos = {
+    "todo.einkauf": [
+      { uid: "m", summary: "Milch", status: "needs_action" },
+      { uid: "b", summary: "Brot", status: "completed" },
+    ],
+    "todo.haushalt": [{ uid: "g", summary: "Glühbirne Flur", status: "needs_action" }],
+  };
+  const settle = async (el: { updateComplete: Promise<unknown> }) => {
+    for (let i = 0; i < 4; i++) {
+      await vi.advanceTimersByTimeAsync(0);
+      await el.updateComplete;
+    }
+  };
+
+  it("shows each list with its open items only", async () => {
+    const { texts } = await mount(cfg, { todos });
+    expect(texts(".listname")).toEqual(["einkauf", "haushalt"]);
+    expect(texts(".listtext")).toEqual(["Milch", "Glühbirne Flur"]);
+  });
+
+  it("checks an item off with undo and adds a new one", async () => {
+    const { el, root, serviceCalls, texts } = await mount(cfg, { todos });
+    root.querySelector<HTMLButtonElement>(".listitem .taskbox.check")!.click();
+    await settle(el);
+    expect(serviceCalls[0]).toEqual({
+      domain: "todo",
+      service: "update_item",
+      data: { entity_id: "todo.einkauf", item: "m", status: "completed" },
+    });
+    expect(texts(".listtext")).toEqual(["Glühbirne Flur"]);
+    expect(root.querySelector(".toastbtn")).not.toBeNull();
+    const input = root.querySelector<HTMLInputElement>(".listform input")!;
+    input.value = "Äpfel";
+    input.dispatchEvent(new Event("input"));
+    root
+      .querySelector<HTMLFormElement>(".listform")!
+      .dispatchEvent(new Event("submit", { cancelable: true }));
+    await settle(el);
+    expect(serviceCalls).toContainEqual({
+      domain: "todo",
+      service: "add_item",
+      data: { entity_id: "todo.einkauf", item: "Äpfel" },
+    });
+  });
+
+  it("stays away from the week view and from boards without the option", async () => {
+    const week = await mount({ ...cfg, view: "week" }, { todos });
+    expect(week.root.querySelector(".lists")).toBeNull();
+    const none = await mount({ ...cfg, lists: undefined }, { todos });
+    expect(none.root.querySelector(".lists")).toBeNull();
+    expect(none.wsCalls.filter((c) => c.type === "todo/item/list")).toHaveLength(0);
+  });
+});
+
+describe("lock: only admins change things", () => {
+  const cfg: Partial<FamilyBoardConfig> = {
+    view: "day",
+    views: ["day"],
+    start_hour: 7,
+    end_hour: 20,
+    task_check: true,
+    persons: [{ name: "Anna", calendar: "calendar.anna", tasks: "todo.anna" }],
+  };
+  const opts = {
+    calendars: { "calendar.anna": [ev("Arzt", "10:00", "11:00")] },
+    writable: ["calendar.anna"],
+    todos: {
+      "todo.anna": [{ uid: "t1", summary: "Müll", status: "needs_action", due: "2026-09-11" }],
+    },
+  };
+  const asUser = async (m: Awaited<ReturnType<typeof mount>>, isAdmin: boolean) => {
+    const el = m.el as unknown as {
+      hass: Record<string, unknown>;
+      updateComplete: Promise<unknown>;
+    };
+    el.hass = { ...el.hass, user: { is_admin: isAdmin } };
+    await vi.advanceTimersByTimeAsync(0);
+    await el.updateComplete;
+  };
+
+  it("changes nothing without the option", async () => {
+    const m = await mount(cfg, opts);
+    expect(m.root.querySelector(".event.draggable")).not.toBeNull();
+  });
+
+  it("makes the calendar read-only for a non-admin, but keeps checking off", async () => {
+    const m = await mount({ ...cfg, lock: true }, opts);
+    await asUser(m, false);
+    expect(m.root.querySelector(".event.draggable")).toBeNull();
+    expect(m.root.querySelector(".taskbox.check")).not.toBeNull();
+  });
+
+  it("leaves an admin all rights", async () => {
+    const m = await mount({ ...cfg, lock: true }, opts);
+    await asUser(m, true);
+    expect(m.root.querySelector(".event.draggable")).not.toBeNull();
   });
 });
 
