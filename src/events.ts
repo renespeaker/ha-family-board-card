@@ -1127,3 +1127,47 @@ export function presentState(state: string | undefined, wanted?: string | string
   const n = Number(s);
   return !isNaN(n) && s !== "" && n > 0;
 }
+
+/* ---- Mealie: ingredients through Home Assistant's mealie services ---- */
+
+/**
+ * The recipe id of a meal in the answer of `mealie.get_mealplan`
+ * ({mealplan: [{mealplan_date, recipe: {recipe_id, name}}]}): the entry of
+ * that day whose recipe has the meal's name, or else the only one that day.
+ */
+export function mealieRecipeId(answer: unknown, day: string, name: string): string | undefined {
+  const plans = (answer as { mealplan?: unknown })?.mealplan;
+  if (!Array.isArray(plans)) return undefined;
+  const that = plans.filter(
+    (p) =>
+      p &&
+      typeof p === "object" &&
+      String((p as Record<string, unknown>).mealplan_date ?? "").startsWith(day),
+  ) as Array<{ recipe?: { recipe_id?: string; name?: string } | null }>;
+  const withRecipe = that.filter((p) => p.recipe?.recipe_id);
+  const wanted = foldFlag(name.trim());
+  const hit = withRecipe.find((p) => foldFlag(String(p.recipe?.name ?? "").trim()) === wanted);
+  return (hit ?? (withRecipe.length === 1 ? withRecipe[0] : undefined))?.recipe?.recipe_id;
+}
+
+/**
+ * Shopping-list lines from the answer of `mealie.get_recipe`
+ * ({recipe: {ingredients: [{food: {name}, display, note, original_text}]}}):
+ * the food's name where Mealie knows it – that is what a shopping list holds –
+ * otherwise the ingredient as written. Headings and duplicates are dropped.
+ */
+export function mealieIngredients(answer: unknown): string[] {
+  const list = (answer as { recipe?: { ingredients?: unknown } })?.recipe?.ingredients;
+  if (!Array.isArray(list)) return [];
+  const out: string[] = [];
+  for (const i of list) {
+    if (!i || typeof i !== "object") continue;
+    const r = i as Record<string, unknown>;
+    const food = (r.food as { name?: unknown } | null)?.name;
+    const text = [food, r.display, r.original_text, r.note]
+      .map((v) => (typeof v === "string" ? v.trim() : ""))
+      .find(Boolean);
+    if (text && !out.some((o) => foldFlag(o) === foldFlag(text))) out.push(text);
+  }
+  return out;
+}

@@ -246,7 +246,10 @@ export class FamilyBoardCardEditor extends LitElement implements LovelaceCardEdi
         selector: { entity: { filter: { domain: "calendar" }, multiple: true } },
       },
       ...(cfg.meal_calendars
-        ? [{ name: "shopping_list", selector: { entity: { filter: { domain: "todo" } } } }]
+        ? [
+            { name: "shopping_list", selector: { entity: { filter: { domain: "todo" } } } },
+            { name: "mealie_entry", selector: { config_entry: { integration: "mealie" } } },
+          ]
         : []),
       ...(views.includes("now")
         ? [{ name: "countdowns", selector: { text: { multiple: true } } }]

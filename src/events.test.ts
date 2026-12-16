@@ -31,6 +31,8 @@ import {
   parseAiEvents,
   presentInWeek,
   presentState,
+  mealieRecipeId,
+  mealieIngredients,
 } from "./events";
 
 // A Monday at local midnight for deterministic week math.
@@ -978,5 +980,51 @@ describe("presentState", () => {
   it("keeps the person visible while the entity is unknown", () => {
     expect(presentState(undefined)).toBe(true);
     expect(presentState("unavailable")).toBe(true);
+  });
+});
+
+describe("Mealie answers", () => {
+  const plan = {
+    mealplan: [
+      {
+        mealplan_date: "2026-12-16",
+        entry_type: "dinner",
+        recipe: { recipe_id: "r1", name: "Linsensuppe" },
+      },
+      {
+        mealplan_date: "2026-12-16",
+        entry_type: "lunch",
+        recipe: { recipe_id: "r2", name: "Pfannkuchen" },
+      },
+      {
+        mealplan_date: "2026-12-17",
+        entry_type: "dinner",
+        recipe: { recipe_id: "r3", name: "Pizza" },
+      },
+      { mealplan_date: "2026-12-18", entry_type: "dinner", title: "Reste", recipe: null },
+    ],
+  };
+  it("finds the recipe of the meal by day and name", () => {
+    expect(mealieRecipeId(plan, "2026-12-16", "Linsensuppe")).toBe("r1");
+    expect(mealieRecipeId(plan, "2026-12-16", "pfannkuchen")).toBe("r2");
+    expect(mealieRecipeId(plan, "2026-12-17", "Something else")).toBe("r3"); // the only one that day
+    expect(mealieRecipeId(plan, "2026-12-16", "Something else")).toBeUndefined(); // two, none fits
+    expect(mealieRecipeId(plan, "2026-12-18", "Reste")).toBeUndefined(); // a note, no recipe
+    expect(mealieRecipeId(undefined, "2026-12-16", "x")).toBeUndefined();
+  });
+  it("turns ingredients into shopping-list lines", () => {
+    const recipe = {
+      recipe: {
+        ingredients: [
+          { food: { name: "Linsen" }, display: "500 g Linsen", note: "" },
+          { food: null, display: "2 Karotten", note: "" },
+          { food: null, display: null, original_text: "1 Prise Salz", note: "" },
+          { food: { name: "linsen" }, display: "100 g Linsen", note: "" },
+          { food: null, display: "", note: "" },
+        ],
+      },
+    };
+    expect(mealieIngredients(recipe)).toEqual(["Linsen", "2 Karotten", "1 Prise Salz"]);
+    expect(mealieIngredients({})).toEqual([]);
   });
 });

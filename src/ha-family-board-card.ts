@@ -34,6 +34,8 @@ import {
   type FoundEvent,
   foldFlag,
   ingredientLines,
+  mealieRecipeId,
+  mealieIngredients,
   RepeatFreq,
   liveToApiEvent,
   afterAnyPrefix,
@@ -151,7 +153,8 @@ export interface FamilyBoardConfig extends LovelaceCardConfig {
   task_check?: boolean; // tasks get a box to check them off right on the board. default false
   show_overdue?: boolean; // "3 overdue" next to the title while tasks are overdue. default false
   meal_calendars?: string | string[]; // calendar.* with the meal plan (Mealie, a local one …): shown first, with 🍽
-  shopping_list?: string; // todo.* list that a meal's ingredients go into
+  shopping_list?: string;
+  mealie_entry?: string; // config entry id of the Mealie integration: ingredients come from the recipe // todo.* list that a meal's ingredients go into
   ai_import?: boolean | string; // paste a letter, Home Assistant's AI Task finds the dates. true or an ai_task.* entity
   quick_add?: boolean; // a "new event" field that reads "Ben football Saturday 11am". default false
   lists?: string | string[]; // todo.* lists shown side by side below the day view (shopping, chores …)
@@ -1910,6 +1913,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
         @click=${(e: Event) => {
           e.stopPropagation();
           this._meal = r;
+          this._loadMealie(r);
         }}
       >
         ${icon ? html`<ha-icon .icon=${icon}></ha-icon>` : nothing}<span class="famtext"
@@ -4400,6 +4404,8 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
   @state() private _listDraft: Record<string, string> = {};
   @state() private _quickOpen = false;
   @state() private _meal?: RawEvent;
+  /** Ingredients fetched from Mealie per meal; null while asking or when there are none. */
+  @state() private _mealieIng: Record<string, string[] | null> = {};
   @state() private _qr?: "event" | "map"; // QR code shown in the event dialog
   @state() private _imp?: {
     text: string;
@@ -4981,9 +4987,45 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
     action?.run();
   };
 
+  private _mealKey(r: RawEvent): string {
+    return `${r.calendar}|${toLocalDate(r.start)}|${r.summary}`;
+  }
+
+  /**
+   * With `mealie_entry`, a meal whose description lists no ingredients gets
+   * them from its Mealie recipe: the meal plan of that day names the recipe,
+   * the recipe its ingredients. Asked once per meal.
+   */
+  private async _loadMealie(r: RawEvent): Promise<void> {
+    const entry = this._config.mealie_entry;
+    const key = this._mealKey(r);
+    if (!entry || key in this._mealieIng || ingredientLines(r.description).length) return;
+    this._mealieIng = { ...this._mealieIng, [key]: null };
+    const ask = async (service: string, data: Record<string, unknown>) =>
+      (
+        await this.hass.callWS<{ response?: unknown }>({
+          type: "call_service",
+          domain: "mealie",
+          service,
+          service_data: { config_entry_id: entry, ...data },
+          return_response: true,
+        })
+      )?.response;
+    try {
+      const day = toLocalDate(r.start);
+      const plan = await ask("get_mealplan", { start_date: day, end_date: day });
+      const id = mealieRecipeId(plan, day, r.summary);
+      const list = id ? mealieIngredients(await ask("get_recipe", { recipe_id: id })) : [];
+      this._mealieIng = { ...this._mealieIng, [key]: list };
+    } catch (_e) {
+      this._mealieIng = { ...this._mealieIng, [key]: [] };
+    }
+  }
+
   /** The ingredients of a meal and which of them are still missing on the list. */
   private _mealNeeds(r: RawEvent): { all: string[]; missing: string[] } {
-    const all = ingredientLines(r.description);
+    const own = ingredientLines(r.description);
+    const all = own.length ? own : (this._mealieIng[this._mealKey(r)] ?? []);
     const shop = this._config.shopping_list;
     const open = new Set(
       (shop ? (this._tasks[shop] ?? []) : [])
@@ -5026,6 +5068,11 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
         <div class="pinghead"><span aria-hidden="true">🍽</span> ${r.summary}</div>
         <div class="mealday">${day}</div>
         ${prose ? html`<div class="mealtext">${prose}</div>` : nothing}
+        ${
+          this._mealieIng[this._mealKey(r)] === null
+            ? html`<div class="mealday" role="status">${this._t("meal_loading")}</div>`
+            : nothing
+        }
         ${
           all.length
             ? html`<div class="meallabel">${this._t("meal_ingredients")}</div>

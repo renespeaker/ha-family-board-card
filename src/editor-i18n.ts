@@ -65,6 +65,9 @@ const EN: Dict = {
   l_late_warning: "Warn when still at home (min. before, 0 = off)",
   l_drag_drop: "Move events by dragging (day view)",
   l_family_calendars: "Family calendars",
+  l_mealie_entry: "Mealie (ingredients from the recipe)",
+  h_mealie_entry:
+    "Pick your Mealie integration: a meal whose notes list no ingredients gets them from its recipe",
   l_meal_calendars: "Meal plan (calendars)",
   h_meal_calendars:
     "e.g. the Mealie meal plan or a local calendar: shown first with 🍽; a tap shows the recipe and ingredients",
@@ -340,6 +343,9 @@ const DE: Dict = {
   l_late_warning: "Warnen, wenn noch zuhause (Min. vorher, 0 = aus)",
   l_drag_drop: "Termine per Ziehen verschieben (Tagesansicht)",
   l_family_calendars: "Familien-Kalender",
+  l_mealie_entry: "Mealie (Zutaten aus dem Rezept)",
+  h_mealie_entry:
+    "Eure Mealie-Integration wählen: ein Essen ohne Zutaten in der Notiz bekommt sie aus seinem Rezept",
   l_meal_calendars: "Essensplan (Kalender)",
   h_meal_calendars:
     "z. B. der Mealie-Essensplan oder ein lokaler Kalender: steht vorne mit 🍽; ein Tipp zeigt Rezept und Zutaten",
@@ -610,6 +616,9 @@ const NL: Dict = {
   l_late_warning: "Waarschuw als nog thuis (min. vooraf, 0 = uit)",
   l_drag_drop: "Afspraken verplaatsen door te slepen (dagweergave)",
   l_family_calendars: "Gezinsagenda's",
+  l_mealie_entry: "Mealie (ingrediënten uit het recept)",
+  h_mealie_entry:
+    "Kies je Mealie-integratie: een maaltijd zonder ingrediënten in de notitie krijgt ze uit het recept",
   l_meal_calendars: "Maaltijdplan (agenda's)",
   h_meal_calendars:
     "bijv. het Mealie-maaltijdplan of een lokale agenda: vooraan met 🍽; tikken toont recept en ingrediënten",
@@ -895,6 +904,9 @@ const FR: Dict = {
   l_late_warning: "Avertir si encore à la maison (min avant, 0 = désactivé)",
   l_drag_drop: "Déplacer les événements par glisser-déposer (vue jour)",
   l_family_calendars: "Calendriers familiaux",
+  l_mealie_entry: "Mealie (ingrédients de la recette)",
+  h_mealie_entry:
+    "Choisissez votre intégration Mealie : un repas sans ingrédients dans la note les reçoit de sa recette",
   l_meal_calendars: "Plan de repas (calendriers)",
   h_meal_calendars:
     "p. ex. le plan de repas Mealie ou un calendrier local : affiché en premier avec 🍽 ; un appui montre la recette et les ingrédients",
@@ -1184,6 +1196,9 @@ const ES: Dict = {
   l_late_warning: "Avisar si sigue en casa (min antes, 0 = desactivado)",
   l_drag_drop: "Mover eventos arrastrando (vista diaria)",
   l_family_calendars: "Calendarios familiares",
+  l_mealie_entry: "Mealie (ingredientes de la receta)",
+  h_mealie_entry:
+    "Elige tu integración de Mealie: una comida sin ingredientes en la nota los toma de su receta",
   l_meal_calendars: "Plan de comidas (calendarios)",
   h_meal_calendars:
     "p. ej. el plan de comidas de Mealie o un calendario local: aparece primero con 🍽; al tocar muestra la receta y los ingredientes",

@@ -1394,6 +1394,55 @@ describe("meal plan (meal_calendars, shopping_list)", () => {
     expect(m.root.querySelector(".mealmenu")).toBeNull();
   });
 
+  it("gets the ingredients from Mealie when the description has none", async () => {
+    const mealie = { ...meal, description: "Ein herzhafter Eintopf." };
+    const m = await mount(
+      { ...cfg, mealie_entry: "01MEALIE" },
+      { ...opts, calendars: { "calendar.essen": [mealie] } },
+    );
+    const el = m.el as unknown as {
+      hass: { callWS: (msg: Record<string, unknown>) => Promise<unknown> };
+      updateComplete: Promise<unknown>;
+    };
+    const asked: Array<Record<string, unknown>> = [];
+    const orig = el.hass.callWS;
+    el.hass.callWS = async (msg) => {
+      if (msg.type === "call_service" && msg.domain === "mealie") {
+        asked.push(msg);
+        return msg.service === "get_mealplan"
+          ? {
+              response: {
+                mealplan: [
+                  { mealplan_date: "2026-09-11", recipe: { recipe_id: "r1", name: "Linsensuppe" } },
+                ],
+              },
+            }
+          : {
+              response: {
+                recipe: {
+                  ingredients: [
+                    { food: { name: "Linsen" }, display: "500 g Linsen" },
+                    { food: { name: "Karotten" }, display: "2 Karotten" },
+                  ],
+                },
+              },
+            };
+      }
+      return orig(msg);
+    };
+    m.root.querySelector<HTMLButtonElement>("button.famchip.meal")!.click();
+    await settle(el);
+    expect(asked.map((a) => [a.service, a.service_data])).toEqual([
+      [
+        "get_mealplan",
+        { config_entry_id: "01MEALIE", start_date: "2026-09-11", end_date: "2026-09-11" },
+      ],
+      ["get_recipe", { config_entry_id: "01MEALIE", recipe_id: "r1" }],
+    ]);
+    expect(m.texts(".mealing li")).toEqual(["Linsen", "Karotten ✓"]);
+    expect(m.root.querySelector(".mealtext")?.textContent).toBe("Ein herzhafter Eintopf.");
+  });
+
   it("offers no shopping button without a list", async () => {
     const m = await mount({ ...cfg, shopping_list: undefined }, opts);
     m.root.querySelector<HTMLButtonElement>("button.famchip.meal")!.click();
