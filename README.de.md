@@ -122,6 +122,8 @@ Ein Familienkalender bzw. „Wer ist wann wo"-Board für [Home Assistant](https:
 
 > Status: **v0.32 – vollständige Familien-Tagesplanung: 6 Ansichten, Schreibzugriff, Auto-Layout (Trim/Fit/Full-Height), Hintergrund-Bänder, Badges, Kiosk-Modus, mobil optimiert, Karte und Editor vollständig lokalisiert.**
 
+**Anleitungen:** [Kalender verbinden](docs/guide-calendars.de.md) · [Wandtablet einrichten](docs/guide-wall-tablet.de.md)
+
 ## Installation (HACS)
 
 Die Karte ist Teil des offiziellen HACS-Stores:

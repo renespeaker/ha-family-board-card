@@ -122,6 +122,8 @@ A family calendar — a “who is where, when” board — for [Home Assistant](
 
 > Status: **v0.32 – complete family day planning: 6 views, write access, auto layout (trim/fit/full height), background bands, badges, kiosk mode, mobile optimized, fully localized card *and* editor.**
 
+**Guides:** [Connecting your calendars](docs/guide-calendars.md) · [Setting up a wall tablet](docs/guide-wall-tablet.md)
+
 ## Installation (HACS)
 
 The card is part of the official HACS store:
