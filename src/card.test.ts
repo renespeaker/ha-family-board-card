@@ -1493,6 +1493,64 @@ describe("dates from a letter (ai_import)", () => {
     expect(m.root.querySelector(".toast")?.textContent).toContain("1 Termine gespeichert");
   });
 
+  it("lets an administrator send a photo of the letter, and removes it again afterwards", async () => {
+    const m = await mount(cfg, opts);
+    const el = m.el as unknown as {
+      hass: Record<string, unknown> & {
+        callWS: (msg: Record<string, unknown>) => Promise<unknown>;
+      };
+      updateComplete: Promise<unknown>;
+    };
+    const orig = el.hass.callWS;
+    const asked: Array<Record<string, unknown>> = [];
+    const uploads: FormData[] = [];
+    el.hass = {
+      ...el.hass,
+      user: { is_admin: true },
+      fetchWithAuth: async (_path: string, init: { body: FormData }) => {
+        uploads.push(init.body);
+        return {
+          ok: true,
+          json: async () => ({ media_content_id: "media-source://media_source/local/brief.jpg" }),
+        };
+      },
+      callWS: async (msg: Record<string, unknown>) => {
+        if (msg.type === "call_service" || msg.type === "media_source/local_source/remove") {
+          asked.push(msg);
+          return { response: { data: answer } };
+        }
+        return orig(msg);
+      },
+    };
+    await settle(el);
+    m.root.querySelector<HTMLButtonElement>(".importbtn")!.click();
+    await settle(el);
+    const input = m.root.querySelector<HTMLInputElement>(".impfile input")!;
+    const photo = new File(["x"], "brief.jpg", { type: "image/jpeg" });
+    Object.defineProperty(input, "files", { value: [photo] });
+    input.dispatchEvent(new Event("change"));
+    await settle(el);
+    m.root.querySelector<HTMLButtonElement>(".impgo")!.click();
+    await settle(el);
+    expect(uploads[0].get("media_content_id")).toBe("media-source://media_source/local/.");
+    const call = asked.find((a) => a.type === "call_service")!;
+    expect((call.service_data as Record<string, unknown>).attachments).toEqual([
+      {
+        media_content_id: "media-source://media_source/local/brief.jpg",
+        media_content_type: "image/jpeg",
+      },
+    ]);
+    expect(asked.some((a) => a.type === "media_source/local_source/remove")).toBe(true);
+    expect(m.root.querySelectorAll(".improw")).toHaveLength(2);
+  });
+
+  it("offers no photo to users who are not administrators", async () => {
+    const m = await mount(cfg, opts);
+    m.root.querySelector<HTMLButtonElement>(".importbtn")!.click();
+    await settle(m.el as unknown as { updateComplete: Promise<unknown> });
+    expect(m.root.querySelector(".impfile")).toBeNull();
+  });
+
   it("says so when the AI fails", async () => {
     const m = await mount(cfg, opts);
     const el = m.el as unknown as {

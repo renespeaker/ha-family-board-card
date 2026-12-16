@@ -4403,6 +4403,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
   @state() private _qr?: "event" | "map"; // QR code shown in the event dialog
   @state() private _imp?: {
     text: string;
+    file?: File; // a photo of the letter (administrators only: uploading needs it)
     busy: boolean;
     error?: string;
     found?: Array<FoundEvent & { on: boolean; idx: number }>;
@@ -4622,7 +4623,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
   /** Ask Home Assistant's AI Task for the dates in the pasted letter. */
   private async _importFind(): Promise<void> {
     const imp = this._imp;
-    if (!imp || !imp.text.trim()) return;
+    if (!imp || (!imp.text.trim() && !imp.file)) return;
     this._imp = { ...imp, busy: true, error: undefined, found: undefined };
     const names = this._persons.map((p, i) => this._personName(p, i));
     const today = toLocalDate(new Date());
@@ -4631,9 +4632,29 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
       `Family members: ${names.join(", ")}. Answer with only a JSON array. Each item: ` +
       `{"title": short title in the letter's language, "date": "YYYY-MM-DD", "start": "HH:MM" (leave out if none), ` +
       `"end": "HH:MM" (leave out if none), "person": one of the family names if the letter is clearly about that person (else leave out)}. ` +
-      `Leave out deadlines that are already past. Letter:\n\n${imp.text.trim().slice(0, 12000)}`;
+      `Leave out deadlines that are already past. ` +
+      (imp.text.trim()
+        ? `Letter:\n\n${imp.text.trim().slice(0, 12000)}`
+        : "The letter is in the attached picture.");
     const ent = this._config.ai_import;
+    let uploaded: string | undefined;
     try {
+      let attachments: Array<{ media_content_id: string; media_content_type: string }> | undefined;
+      if (imp.file) {
+        // the photo goes into the media folder for the AI, and out again below
+        const form = new FormData();
+        form.append("media_content_id", "media-source://media_source/local/.");
+        form.append("file", imp.file);
+        const res: Response = await (this.hass as any).fetchWithAuth(
+          "/api/media_source/local_source/upload",
+          { method: "POST", body: form },
+        );
+        if (!res.ok) throw new Error(`upload ${res.status}`);
+        uploaded = String((await res.json())?.media_content_id ?? "");
+        attachments = [
+          { media_content_id: uploaded, media_content_type: imp.file.type || "image/jpeg" },
+        ];
+      }
       const res = await this.hass.callWS<{ response?: { data?: unknown } }>({
         type: "call_service",
         domain: "ai_task",
@@ -4642,6 +4663,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
           task_name: "Family Board: letter to events",
           instructions,
           ...(typeof ent === "string" ? { entity_id: ent } : {}),
+          ...(attachments ? { attachments } : {}),
         },
         return_response: true,
       });
@@ -4664,6 +4686,13 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
         busy: false,
         error: this._t("imp_failed") + (msg ? ` (${msg})` : ""),
       };
+    } finally {
+      if (uploaded) {
+        // the photo of the letter does not stay in the media folder
+        this.hass
+          .callWS({ type: "media_source/local_source/remove", media_content_id: uploaded })
+          .catch(() => undefined);
+      }
     }
   }
 
@@ -4790,11 +4819,29 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
                   @input=${(e: Event) =>
                     (this._imp = { ...imp, text: (e.target as HTMLTextAreaElement).value })}
                 ></textarea>
+                ${
+                  (this.hass as any)?.user?.is_admin
+                    ? html`<label class="impfile">
+                        <span>📷 ${this._t("imp_photo")}</span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          capture="environment"
+                          ?disabled=${imp.busy}
+                          @change=${(e: Event) => {
+                            const f = (e.target as HTMLInputElement).files?.[0];
+                            this._imp = { ...this._imp!, file: f ?? undefined };
+                          }}
+                        />
+                        ${imp.file ? html`<small>${imp.file.name}</small>` : nothing}
+                      </label>`
+                    : nothing
+                }
                 <div class="mealday">${this._t("imp_hint")}</div>
                 ${imp.error ? html`<div class="imperr" role="alert">${imp.error}</div>` : nothing}
                 <button
                   class="pingtopic impgo"
-                  ?disabled=${!imp.text.trim() || imp.busy}
+                  ?disabled=${(!imp.text.trim() && !imp.file) || imp.busy}
                   @click=${this._importFind}
                 >
                   ${imp.busy ? this._t("imp_busy") : this._t("imp_find")}
@@ -6584,6 +6631,21 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
       background: var(--card-background-color, #fff);
       color: var(--primary-text-color);
       resize: vertical;
+    }
+    .impfile {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      font-size: 14px;
+    }
+    .impfile input {
+      font: inherit;
+      font-size: 13px;
+      max-width: 100%;
+    }
+    .impfile small {
+      color: var(--secondary-text-color);
     }
     .imperr {
       color: var(--error-color, #db4437);
