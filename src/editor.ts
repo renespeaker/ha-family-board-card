@@ -19,6 +19,7 @@ interface PersonConfig {
   driver?: boolean;
   notify?: string;
   eta?: string;
+  dnd_entity?: string;
 }
 
 const VIEW_VALUES = ["now", "day", "timeline", "week", "month", "agenda", "tasks"];
@@ -36,6 +37,10 @@ const PERSON_SCHEMA = [
   { name: "color", selector: { text: {} } },
   { name: "hidden", selector: { boolean: {} } },
   { name: "driver", selector: { boolean: {} } },
+  {
+    name: "dnd_entity",
+    selector: { entity: { filter: [{ domain: "sensor" }, { domain: "binary_sensor" }] } },
+  },
   { name: "present_entity", selector: { entity: {} } },
   { name: "present_state", selector: { text: { multiple: true } } },
   { name: "present_from", selector: { date: {} } },

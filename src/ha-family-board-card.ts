@@ -56,6 +56,7 @@ import {
   notifyService,
   parseMessage,
   parseTopic,
+  dndActive,
   pingCall,
   presenceSpans,
   rideCall,
@@ -87,6 +88,7 @@ interface PersonConfig {
   driver?: boolean; // can drive: rides (pick-up, drop-off) get assigned to them
   notify?: string; // notify.mobile_app_* of this person's phone: pings and ride pushes
   eta?: string; // travel-time sensor (minutes to home): "home in 12 min" while away
+  dnd_entity?: string; // the phone's do-not-disturb / focus sensor: 🔕 on the board, pings arrive quietly
   present_entity?: string; // column only while this entity says "here" (on, home, a number > 0 …)
   present_state?: string | string[]; // the states of present_entity that mean "here"
   present_from?: string; // "YYYY-MM-DD" of a week this person is here (alternating weeks)
@@ -4803,10 +4805,15 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
 
   private _hiddenMsg = "";
 
+  /** Do-not-disturb / focus is on for this person's phone. */
+  private _dnd(p: PersonConfig): boolean {
+    return !!p.dnd_entity && dndActive(this.hass.states[p.dnd_entity]?.state);
+  }
+
   /** "home · since 17:10 · home in 12 min" – the parts that are switched on. */
   private _statusText(p: PersonConfig): string {
     const st = p.person ? this.hass.states[p.person] : undefined;
-    if (!st) return "";
+    if (!st) return this._dnd(p) ? `🔕 ${this._t("dnd")}` : "";
     const parts = [this._statusLabel(st.state)];
     if (this._config.show_presence && st.last_changed) {
       const since = new Date(st.last_changed);
@@ -4818,6 +4825,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
       const min = e ? etaMinutes(e.state, e.attributes?.unit_of_measurement) : undefined;
       if (min !== undefined) parts.push(this._t("eta_home").replace("{n}", String(min)));
     }
+    if (this._dnd(p)) parts.push(`🔕 ${this._t("dnd")}`);
     return parts.join(" · ");
   }
 
@@ -4862,10 +4870,13 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
     this._pingFor = undefined;
     if (!service) return;
     const name = this._personName(p, i);
-    const call = pingCall(topic, name, this._config.title ?? this._t("board_title"), {
-      custom: this._t("ping_answer"),
-      quick: [this._t("ping_q1"), this._t("ping_q2")],
-    });
+    const call = pingCall(
+      topic,
+      name,
+      this._config.title ?? this._t("board_title"),
+      { custom: this._t("ping_answer"), quick: [this._t("ping_q1"), this._t("ping_q2")] },
+      { quiet: this._dnd(p) },
+    );
     try {
       await this.hass.callService("notify", service, call);
       this._haptic("success");
@@ -5038,12 +5049,19 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
         }}
       >
         <div class="pinghead">${this._avatar(p, i)} ${heading}</div>
+        ${
+          this._dnd(p)
+            ? html`<div class="pingnote" role="note">
+                🔕 ${this._t("dnd_note").replace("{name}", name)}
+              </div>`
+            : nothing
+        }
         ${this._pingTopics.map(
           (t) =>
             html`<button class="pingtopic" @click=${() => this._sendPing(i, t)}>
               <span aria-hidden="true">${t.icon}</span> ${t.text}${
-                t.ask ? html` <small>${this._t("ping_asks")}</small>` : nothing
-              }
+                t.urgent ? html` <small>${this._t("ping_urgent")}</small>` : nothing
+              }${t.ask ? html` <small>${this._t("ping_asks")}</small>` : nothing}
             </button>`,
         )}
         <button class="pingcancel" @click=${() => (this._pingFor = undefined)}>
@@ -6583,6 +6601,12 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
     .mealshop:disabled {
       opacity: 0.6;
       cursor: default;
+    }
+    .pingnote {
+      font-size: 13px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: var(--secondary-background-color);
     }
     .pingtopic small {
       color: var(--secondary-text-color);

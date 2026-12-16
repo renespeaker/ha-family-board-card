@@ -92,6 +92,9 @@ const EN: Dict = {
   l_person: "Person (avatar & status)",
   l_calendar: "Calendars (multiple possible)",
   l_tasks: "Task lists (due items appear on the board)",
+  l_dnd_entity: "Do not disturb (phone sensor)",
+  h_dnd_entity:
+    "The companion app’s do-not-disturb sensor (Android) or focus sensor (iOS): 🔕 on the board, pings arrive quietly",
   l_present_entity: "Here while … (entity)",
   h_present_entity:
     "e.g. an input_boolean or a person: the column folds away while it says “not here” (off, not_home, 0)",
@@ -361,6 +364,9 @@ const DE: Dict = {
   l_person: "Person (Avatar & Status)",
   l_calendar: "Kalender (mehrere möglich)",
   l_tasks: "Aufgabenlisten (Fälliges erscheint im Board)",
+  l_dnd_entity: "Nicht stören (Handy-Sensor)",
+  h_dnd_entity:
+    "Der „Nicht stören“-Sensor (Android) oder Fokus-Sensor (iOS) der Home-Assistant-App: 🔕 im Board, Nachrichten kommen still an",
   l_present_entity: "Da, solange … (Entität)",
   h_present_entity:
     "z. B. ein input_boolean oder eine Person: die Spalte klappt weg, solange sie „nicht da“ meldet (off, not_home, 0)",
@@ -628,6 +634,9 @@ const NL: Dict = {
   l_person: "Persoon (avatar & status)",
   l_calendar: "Agenda's (meerdere mogelijk)",
   l_tasks: "Takenlijsten (openstaande punten verschijnen op het bord)",
+  l_dnd_entity: "Niet storen (telefoonsensor)",
+  h_dnd_entity:
+    "De niet-storen-sensor (Android) of focus-sensor (iOS) van de app: 🔕 op het bord, berichten komen stil binnen",
   l_present_entity: "Aanwezig zolang … (entiteit)",
   h_present_entity:
     "bijv. een input_boolean of een persoon: de kolom klapt in zolang die „niet hier” meldt (off, not_home, 0)",
@@ -906,6 +915,9 @@ const FR: Dict = {
   l_person: "Personne (avatar et statut)",
   l_calendar: "Calendriers (plusieurs possibles)",
   l_tasks: "Listes de tâches (les échéances apparaissent sur le tableau)",
+  l_dnd_entity: "Ne pas déranger (capteur du téléphone)",
+  h_dnd_entity:
+    "Le capteur ne pas déranger (Android) ou concentration (iOS) de l’app : 🔕 sur le tableau, les messages arrivent en silence",
   l_present_entity: "Présent tant que … (entité)",
   h_present_entity:
     "p. ex. un input_boolean ou une personne : la colonne se replie tant qu’elle indique « absent » (off, not_home, 0)",
@@ -1190,6 +1202,9 @@ const ES: Dict = {
   l_person: "Persona (avatar y estado)",
   l_calendar: "Calendarios (varios posibles)",
   l_tasks: "Listas de tareas (las pendientes aparecen en el panel)",
+  l_dnd_entity: "No molestar (sensor del teléfono)",
+  h_dnd_entity:
+    "El sensor de no molestar (Android) o concentración (iOS) de la app: 🔕 en el panel, los mensajes llegan en silencio",
   l_present_entity: "Presente mientras … (entidad)",
   h_present_entity:
     "p. ej. un input_boolean o una persona: la columna se pliega mientras indique «no está» (off, not_home, 0)",

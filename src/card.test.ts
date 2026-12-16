@@ -3238,6 +3238,47 @@ describe("companion app: pin board, status, pings, wall messages, ride push", ()
     expect(spans.map((s) => s.title)).toEqual(["zuhause 00:00–07:52", "Schule 07:52–10:20"]);
   });
 
+  it("shows 🔕 while the phone is on do-not-disturb and sends quietly – an urgent topic still rings", async () => {
+    const { el, root, texts, serviceCalls } = await mount(
+      {
+        persons: [
+          {
+            name: "Ben",
+            person: "person.ben",
+            calendar: "calendar.ben",
+            notify: "mobile_app_bens_pixel",
+            dnd_entity: "sensor.bens_pixel_do_not_disturb_sensor",
+          },
+        ],
+        ping_topics: ["🍽️ Essen ist fertig", "! 🆘 Bitte sofort melden"],
+        ...now,
+      },
+      {
+        calendars: { "calendar.ben": [] },
+        services: { notify: { mobile_app_bens_pixel: {} } },
+        states: {
+          "person.ben": "home",
+          "sensor.bens_pixel_do_not_disturb_sensor": "priority_only",
+        },
+      },
+    );
+    expect(root.textContent).toContain("🔕 Nicht stören");
+    root.querySelector<HTMLButtonElement>(".pingbtn")!.click();
+    await settle(el);
+    expect(texts(".pingnote")[0]).toContain("Ben hat „Nicht stören“ an");
+    expect(texts(".pingtopic")[1]).toBe("🆘 Bitte sofort melden klingelt auch bei „Nicht stören“");
+    root.querySelectorAll<HTMLButtonElement>(".pingtopic")[0].click();
+    await settle(el);
+    expect((serviceCalls[0].data.data as Record<string, unknown>).push).toEqual({
+      "interruption-level": "passive",
+    });
+    root.querySelector<HTMLButtonElement>(".pingbtn")!.click();
+    await settle(el);
+    root.querySelectorAll<HTMLButtonElement>(".pingtopic")[1].click();
+    await settle(el);
+    expect((serviceCalls[1].data.data as Record<string, unknown>).channel).toBe("alarm_stream");
+  });
+
   it("sends a ping to the phone found through the person, with answers when it asks", async () => {
     const { el, root, texts, serviceCalls } = await mount(
       {
