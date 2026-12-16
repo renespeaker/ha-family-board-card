@@ -63,6 +63,7 @@ import {
   type PingTopic,
   type PresenceSpan,
 } from "./companion";
+import { eventVCal, qrPath } from "./qr";
 
 /* ------------------------------------------------------------------ */
 /*  Types                                                              */
@@ -161,6 +162,7 @@ export interface FamilyBoardConfig extends LovelaceCardConfig {
   background_color?: string; // card background; text switches to dark or light to stay readable
   background_image?: string; // own picture behind the board: /local/… or media-source://…
   background_dim?: number; // % of the card colour laid over the picture so text stays readable. default 70
+  event_qr?: boolean; // a QR code in the event dialog: add it to your own phone, or the way there
   map_url?: string; // location link template, {location} is replaced (URL-encoded)
   show_progress?: boolean; // progress bar on running events. default true
   family_calendars?: string | string[]; // calendar.* for everyone (holidays, bin collection …), shown above the people
@@ -4398,6 +4400,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
   @state() private _listDraft: Record<string, string> = {};
   @state() private _quickOpen = false;
   @state() private _meal?: RawEvent;
+  @state() private _qr?: "event" | "map"; // QR code shown in the event dialog
   @state() private _imp?: {
     text: string;
     busy: boolean;
@@ -5451,6 +5454,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
   }
 
   private _openEvent(e: BoardEvent): void {
+    this._qr = undefined;
     const raw: RawEvent = e.ref;
     if (raw.private) return; // nothing to show, and editing would overwrite the real title
     const cal = raw.calendar;
@@ -5697,6 +5701,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
 
   private _closeDialog(): void {
     this._dialog = undefined;
+    this._qr = undefined;
   }
 
   private _renderDialog() {
@@ -5891,6 +5896,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
           }
           ${readOnly ? html`<div class="ro-note">${this._t("read_only")}</div>` : nothing}
           ${d.error ? html`<div class="dlg-error">${d.error}</div>` : nothing}
+          ${this._config.event_qr && d.mode === "edit" ? this._dialogQr(d) : nothing}
 
           <div class="dlg-actions">
             ${
@@ -5915,6 +5921,63 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
         </div>
       </div>
     `;
+  }
+
+  /** "On the phone": a QR code with the event, or the way to its place. */
+  private _dialogQr(d: DialogState) {
+    const place = d.location.trim();
+    const kind = this._qr === "map" && place ? "map" : this._qr;
+    let qr: { size: number; path: string } | undefined;
+    if (kind === "event") {
+      const start = d.allDay ? new Date(`${d.start}T00:00:00`) : new Date(d.start);
+      const end = d.allDay ? addDays(new Date(`${d.end}T00:00:00`), 1) : new Date(d.end);
+      if (!isNaN(start.getTime()) && !isNaN(end.getTime())) {
+        qr = qrPath(
+          eventVCal({
+            summary: d.summary.trim() || this._t("default_title"),
+            start,
+            end,
+            allDay: d.allDay,
+            location: place,
+            description: d.description,
+          }),
+        );
+      }
+    } else if (kind === "map") {
+      qr = qrPath(this._mapUrl(place));
+    }
+    const pick = (k: "event" | "map") => (this._qr = this._qr === k ? undefined : k);
+    return html`<div class="dlg-qr">
+      <div class="qrbtns">
+        <button class="ghost" aria-pressed=${kind === "event"} @click=${() => pick("event")}>
+          📱 ${this._t("qr_event")}
+        </button>
+        ${
+          place
+            ? html`<button class="ghost" aria-pressed=${kind === "map"} @click=${() => pick("map")}>
+                🧭 ${this._t("qr_map")}
+              </button>`
+            : nothing
+        }
+      </div>
+      ${
+        qr
+          ? html`<svg
+                class="qrcode"
+                role="img"
+                aria-label=${kind === "map" ? this._t("qr_map") : this._t("qr_event")}
+                viewBox="-4 -4 ${qr.size + 8} ${qr.size + 8}"
+                shape-rendering="crispEdges"
+              >
+                <rect x="-4" y="-4" width=${qr.size + 8} height=${qr.size + 8} fill="#fff" />
+                <path d=${qr.path} fill="#000" />
+              </svg>
+              <div class="qrhint">
+                ${this._t(kind === "map" ? "qr_map_hint" : "qr_event_hint")}
+              </div>`
+          : nothing
+      }
+    </div>`;
   }
 
   /* ---- styles (theme-aware) ------------------------------------ */
@@ -8914,6 +8977,32 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
       font-size: 12.5px;
       color: var(--error-color, #ff5252);
       margin-bottom: 10px;
+    }
+    .dlg-qr {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      margin-top: 4px;
+    }
+    .qrbtns {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      justify-content: center;
+    }
+    .qrbtns button[aria-pressed="true"] {
+      border-color: var(--fb-accent, var(--primary-color));
+    }
+    .qrcode {
+      width: min(220px, 70vw);
+      height: auto;
+      border-radius: 8px;
+    }
+    .qrhint {
+      font-size: 13px;
+      color: var(--secondary-text-color);
+      text-align: center;
     }
     .dlg-actions {
       display: flex;

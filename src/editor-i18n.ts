@@ -51,6 +51,9 @@ const EN: Dict = {
   l_simple: "Simple mode (grandparents, kids)",
   h_simple:
     "Big type, only now/day/tasks, nobody edits – tick off and look. Icons and check boxes come on by themselves",
+  l_event_qr: "QR code in the event",
+  h_event_qr:
+    "Scan with the phone: add the event to your own calendar, or get the way to its place",
   l_show_search: "Search button (show only events matching a text)",
   l_task_check: "Check off tasks on the board",
   h_task_check: "A box next to each task marks it done in its todo list; a toast offers undo.",
@@ -321,6 +324,9 @@ const DE: Dict = {
   l_simple: "Einfacher Modus (Großeltern, Kinder)",
   h_simple:
     "Große Schrift, nur Jetzt/Tag/Aufgaben, niemand bearbeitet – nur schauen und abhaken. Symbole und Kästchen kommen von selbst",
+  l_event_qr: "QR-Code im Termin",
+  h_event_qr:
+    "Mit dem Handy scannen: Termin in den eigenen Kalender übernehmen oder den Weg zum Ort anzeigen",
   l_show_search: "Suchknopf (nur Termine mit einem Text zeigen)",
   l_task_check: "Aufgaben im Board abhaken",
   h_task_check:
@@ -590,6 +596,8 @@ const NL: Dict = {
   l_simple: "Eenvoudige modus (grootouders, kinderen)",
   h_simple:
     "Grote letters, alleen nu/dag/taken, niemand bewerkt – kijken en afvinken. Pictogrammen en vakjes gaan vanzelf aan",
+  l_event_qr: "QR-code bij de afspraak",
+  h_event_qr: "Scan met de telefoon: zet de afspraak in je eigen agenda of krijg de route",
   l_show_search: "Zoekknop (alleen afspraken met een tekst tonen)",
   l_task_check: "Taken afvinken op het bord",
   h_task_check:
@@ -870,6 +878,9 @@ const FR: Dict = {
   l_simple: "Mode simple (grands-parents, enfants)",
   h_simple:
     "Gros caractères, seulement maintenant/jour/tâches, personne ne modifie – regarder et cocher. Icônes et cases s’activent seules",
+  l_event_qr: "Code QR dans l’événement",
+  h_event_qr:
+    "Scanner avec le téléphone : ajouter l’événement à son calendrier ou obtenir l’itinéraire",
   l_show_search: "Bouton de recherche (afficher seulement les événements contenant un texte)",
   l_task_check: "Cocher les tâches sur le tableau",
   h_task_check:
@@ -1158,6 +1169,8 @@ const ES: Dict = {
   l_simple: "Modo sencillo (abuelos, niños)",
   h_simple:
     "Letra grande, solo ahora/día/tareas, nadie edita – mirar y marcar. Iconos y casillas se activan solos",
+  l_event_qr: "Código QR en el evento",
+  h_event_qr: "Escanéalo con el teléfono: añade el evento a tu calendario o ve la ruta",
   l_show_search: "Botón de búsqueda (mostrar solo eventos con un texto)",
   l_task_check: "Marcar tareas en el panel",
   h_task_check:

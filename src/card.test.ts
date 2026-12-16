@@ -1802,6 +1802,49 @@ describe("people who are not here (present_*)", () => {
   });
 });
 
+describe("QR code in the event dialog (event_qr)", () => {
+  const cfg: Partial<FamilyBoardConfig> = {
+    view: "day",
+    views: ["day"],
+    start_hour: 7,
+    end_hour: 20,
+    persons: [{ name: "Anna", calendar: "calendar.anna" }],
+  };
+  const opts = {
+    calendars: { "calendar.anna": [ev("Zahnarzt", "10:00", "11:00", { location: "Hauptstr. 1" })] },
+  };
+  const open = async (m: Awaited<ReturnType<typeof mount>>) => {
+    (m.root.querySelector(".event") as HTMLElement).click();
+    await vi.advanceTimersByTimeAsync(0);
+    await (m.el as unknown as { updateComplete: Promise<unknown> }).updateComplete;
+  };
+
+  it("is not offered unless asked for", async () => {
+    const m = await mount(cfg, opts);
+    await open(m);
+    expect(m.root.querySelector(".dlg-qr")).toBeNull();
+  });
+
+  it("shows the event as a QR code, and the way there when it has a place", async () => {
+    const m = await mount({ ...cfg, event_qr: true }, opts);
+    await open(m);
+    const btns = m.root.querySelectorAll<HTMLButtonElement>(".qrbtns button");
+    expect([...btns].map((b) => b.textContent?.trim())).toEqual([
+      "📱 Aufs Handy",
+      "🧭 Weg dorthin",
+    ]);
+    expect(m.root.querySelector(".qrcode")).toBeNull();
+    btns[0].click();
+    await (m.el as unknown as { updateComplete: Promise<unknown> }).updateComplete;
+    const svg = m.root.querySelector(".qrcode")!;
+    expect(svg.getAttribute("aria-label")).toBe("Aufs Handy");
+    expect(svg.querySelector("path")!.getAttribute("d")!.length).toBeGreaterThan(100);
+    btns[1].click();
+    await (m.el as unknown as { updateComplete: Promise<unknown> }).updateComplete;
+    expect(m.root.querySelector(".qrcode")!.getAttribute("aria-label")).toBe("Weg dorthin");
+  });
+});
+
 describe("own background picture (background_image)", () => {
   const base: Partial<FamilyBoardConfig> = {
     view: "day",

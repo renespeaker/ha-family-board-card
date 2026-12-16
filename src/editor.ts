@@ -335,6 +335,7 @@ export class FamilyBoardCardEditor extends LitElement implements LovelaceCardEdi
         { name: "show_focus", selector: { boolean: {} } },
         { name: "simple", selector: { boolean: {} } },
         { name: "show_search", selector: { boolean: {} } },
+        { name: "event_qr", selector: { boolean: {} } },
         { name: "quick_add", selector: { boolean: {} } },
         { name: "ai_import", selector: { entity: { filter: { domain: "ai_task" } } } },
         // checking off and the overdue count only mean something with task lists
