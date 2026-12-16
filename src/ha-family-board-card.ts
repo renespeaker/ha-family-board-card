@@ -29,6 +29,8 @@ import {
   buildRrule,
   parseQuickAdd,
   parseAiEvents,
+  presentInWeek,
+  presentState,
   type FoundEvent,
   foldFlag,
   ingredientLines,
@@ -85,6 +87,10 @@ interface PersonConfig {
   driver?: boolean; // can drive: rides (pick-up, drop-off) get assigned to them
   notify?: string; // notify.mobile_app_* of this person's phone: pings and ride pushes
   eta?: string; // travel-time sensor (minutes to home): "home in 12 min" while away
+  present_entity?: string; // column only while this entity says "here" (on, home, a number > 0 …)
+  present_state?: string | string[]; // the states of present_entity that mean "here"
+  present_from?: string; // "YYYY-MM-DD" of a week this person is here (alternating weeks)
+  present_every?: number; // … and then every N weeks (default 2)
 }
 
 export interface FamilyBoardConfig extends LovelaceCardConfig {
@@ -504,6 +510,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
   @state() private _loadError = false;
   @state() private _loading = false;
   @state() private _fitPx = 0;
+  @state() private _shownP: number[] = []; // brought back by hand although away (present_*)
   @state() private _hiddenP: number[] = []; // temporarily hidden persons (header click) // measured px/min when fit_height is on (0 = not measured)
   @state() private _drag?: {
     raw: RawEvent;
@@ -910,6 +917,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
     if (this._weekOffset !== home.week) this._weekOffset = home.week;
     if (this._monthOffset !== 0) this._monthOffset = 0;
     if (this._hiddenP.length) this._hiddenP = [];
+    if (this._shownP.length) this._shownP = [];
     this._day = home.day;
   }
 
@@ -2075,12 +2083,37 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
   }
   /** Person temporarily hidden via header click (legend-style toggle). */
   private _isOff(idx: number): boolean {
-    return this._hiddenP.includes(idx);
+    if (this._hiddenP.includes(idx)) return true;
+    return this._away(idx) && !this._shownP.includes(idx);
   }
+
+  /**
+   * Not here: the present_entity says so, or it is not their week
+   * (present_from / present_every). The column folds away like a collapsed
+   * one, and a tap on the header still brings it back.
+   */
+  private _away(idx: number): boolean {
+    const p = this._persons[idx];
+    if (!p) return false;
+    if (p.present_entity) {
+      const st = this.hass?.states[p.present_entity]?.state;
+      if (!presentState(st, p.present_state)) return true;
+    }
+    if (p.present_from) {
+      const every = Number(p.present_every ?? 2) || 2;
+      if (!presentInWeek(p.present_from, every, this._weekBounds().monday)) return true;
+    }
+    return false;
+  }
+
   private _togglePerson(idx: number): void {
-    this._hiddenP = this._isOff(idx)
-      ? this._hiddenP.filter((i) => i !== idx)
-      : [...this._hiddenP, idx];
+    if (this._isOff(idx)) {
+      this._hiddenP = this._hiddenP.filter((i) => i !== idx);
+      if (this._away(idx)) this._shownP = [...this._shownP, idx];
+    } else {
+      this._hiddenP = [...this._hiddenP, idx];
+      this._shownP = this._shownP.filter((i) => i !== idx);
+    }
   }
   private _timedFor(day: number, idx: number): LaidOutEvent[] {
     if (this._isOff(idx)) return [];

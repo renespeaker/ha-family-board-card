@@ -36,6 +36,13 @@ const PERSON_SCHEMA = [
   { name: "color", selector: { text: {} } },
   { name: "hidden", selector: { boolean: {} } },
   { name: "driver", selector: { boolean: {} } },
+  { name: "present_entity", selector: { entity: {} } },
+  { name: "present_state", selector: { text: { multiple: true } } },
+  { name: "present_from", selector: { date: {} } },
+  {
+    name: "present_every",
+    selector: { number: { min: 1, max: 8, step: 1, mode: "box" } },
+  },
 ];
 const TASKS_FIELD = {
   name: "tasks",

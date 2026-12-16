@@ -1730,6 +1730,63 @@ describe("lists side by side (lists)", () => {
   });
 });
 
+describe("people who are not here (present_*)", () => {
+  const base: Partial<FamilyBoardConfig> = {
+    view: "day",
+    views: ["day", "week"],
+    start_hour: 7,
+    end_hour: 20,
+  };
+  const offHeads = (root: ShadowRoot) =>
+    [...root.querySelectorAll(".phead")].map((h) => h.classList.contains("off"));
+
+  it("folds a column away while its entity says 'not here', and back when it says 'here'", async () => {
+    const m = await mount(
+      {
+        ...base,
+        persons: [{ name: "Anna" }, { name: "Mia", present_entity: "input_boolean.mia_hier" }],
+      },
+      { states: { "input_boolean.mia_hier": "off" } },
+    );
+    expect(offHeads(m.root)).toEqual([false, true]);
+    const el = m.el as unknown as {
+      hass: { states: Record<string, unknown> };
+      updateComplete: Promise<unknown>;
+    };
+    el.hass = {
+      ...el.hass,
+      states: { ...el.hass.states, "input_boolean.mia_hier": { state: "on", attributes: {} } },
+    };
+    await vi.advanceTimersByTimeAsync(0);
+    await el.updateComplete;
+    expect(offHeads(m.root)).toEqual([false, false]);
+  });
+
+  it("follows a week rhythm and lets a tap bring the column back", async () => {
+    // 2026-09-11 is in the week of Monday 7 Sept; Mia is here in the weeks of 14 and 28 Sept
+    const m = await mount({
+      ...base,
+      persons: [{ name: "Anna" }, { name: "Mia", present_from: "2026-09-14", present_every: 2 }],
+    });
+    expect(offHeads(m.root)).toEqual([false, true]);
+    (m.root.querySelectorAll(".phead")[1] as HTMLElement).click();
+    await vi.advanceTimersByTimeAsync(0);
+    await (m.el as unknown as { updateComplete: Promise<unknown> }).updateComplete;
+    expect(offHeads(m.root)).toEqual([false, false]);
+  });
+
+  it("uses own states for the entity", async () => {
+    const m = await mount(
+      {
+        ...base,
+        persons: [{ name: "Mia", present_entity: "input_select.bei", present_state: ["Papa"] }],
+      },
+      { states: { "input_select.bei": "Mama" } },
+    );
+    expect(offHeads(m.root)).toEqual([true]);
+  });
+});
+
 describe("lock: only admins change things", () => {
   const cfg: Partial<FamilyBoardConfig> = {
     view: "day",

@@ -1093,3 +1093,37 @@ export function parseAiEvents(answer: unknown): FoundEvent[] {
     (x, y) => x.date.getTime() - y.date.getTime() || (x.startMin ?? -1) - (y.startMin ?? -1),
   );
 }
+
+/**
+ * Whether someone who lives here every `every`-th week (alternating care,
+ * custody, a weekly commuter) is here in the week that starts on `weekStart`.
+ * `from` is any day of a week they are here ("YYYY-MM-DD"); weeks are counted
+ * in calendar days, so daylight saving changes cannot shift them.
+ */
+export function presentInWeek(from: string, every: number, weekStart: Date): boolean {
+  const m = from.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m || !(every >= 1)) return true;
+  const anchor = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  if (isNaN(anchor.getTime())) return true;
+  // the start of the anchor's week, on the same weekday as weekStart
+  const back = (anchor.getDay() - weekStart.getDay() + 7) % 7;
+  const anchorWeek = addDays(anchor, -back);
+  const weeks = Math.floor(daysBetween(anchorWeek, weekStart) / 7);
+  const n = Math.round(every);
+  return ((weeks % n) + n) % n === 0;
+}
+
+/** States that mean "here" for a present_entity: on, home, true, yes, or a number above 0. */
+export function presentState(state: string | undefined, wanted?: string | string[]): boolean {
+  if (state === undefined || state === "unavailable" || state === "unknown") return true;
+  const s = state.trim().toLowerCase();
+  if (wanted !== undefined) {
+    const list = (Array.isArray(wanted) ? wanted : [wanted]).map((w) =>
+      String(w).trim().toLowerCase(),
+    );
+    return list.includes(s);
+  }
+  if (["on", "home", "true", "yes", "open"].includes(s)) return true;
+  const n = Number(s);
+  return !isNaN(n) && s !== "" && n > 0;
+}

@@ -29,6 +29,8 @@ import {
   parseQuickAdd,
   ingredientLines,
   parseAiEvents,
+  presentInWeek,
+  presentState,
 } from "./events";
 
 // A Monday at local midnight for deterministic week math.
@@ -936,5 +938,45 @@ describe("parseAiEvents", () => {
   it("gives nothing for an answer without JSON", () => {
     expect(parseAiEvents("I could not find any dates.")).toEqual([]);
     expect(parseAiEvents(undefined)).toEqual([]);
+  });
+});
+
+describe("presentInWeek", () => {
+  const mon = (d: string) => new Date(`${d}T00:00:00`);
+  it("alternates every second week from the given one", () => {
+    expect(presentInWeek("2026-09-07", 2, mon("2026-09-07"))).toBe(true);
+    expect(presentInWeek("2026-09-07", 2, mon("2026-09-14"))).toBe(false);
+    expect(presentInWeek("2026-09-07", 2, mon("2026-09-21"))).toBe(true);
+    expect(presentInWeek("2026-09-07", 2, mon("2026-08-31"))).toBe(false); // before the anchor too
+  });
+  it("takes any day of the anchor week, and keeps counting over DST and the new year", () => {
+    expect(presentInWeek("2026-09-10", 2, mon("2026-09-07"))).toBe(true);
+    expect(presentInWeek("2026-09-07", 2, mon("2026-11-02"))).toBe(true); // after the clocks change
+    expect(presentInWeek("2026-09-07", 2, mon("2026-10-26"))).toBe(false);
+    expect(presentInWeek("2026-12-28", 2, mon("2027-01-11"))).toBe(true); // ISO week 53 would break parity
+  });
+  it("works with a Sunday week start and other rhythms", () => {
+    expect(presentInWeek("2026-09-07", 2, mon("2026-09-06"))).toBe(true);
+    expect(presentInWeek("2026-09-07", 3, mon("2026-09-28"))).toBe(true);
+    expect(presentInWeek("2026-09-07", 3, mon("2026-09-21"))).toBe(false);
+  });
+  it("stays visible when the setting makes no sense", () => {
+    expect(presentInWeek("bald", 2, mon("2026-09-14"))).toBe(true);
+    expect(presentInWeek("2026-09-07", 0, mon("2026-09-14"))).toBe(true);
+  });
+});
+
+describe("presentState", () => {
+  it("knows the usual 'here' states", () => {
+    for (const s of ["on", "home", "true", "yes", "1", "2"]) expect(presentState(s)).toBe(true);
+    for (const s of ["off", "not_home", "false", "0", "away"]) expect(presentState(s)).toBe(false);
+  });
+  it("uses the wanted states when given", () => {
+    expect(presentState("Papa", ["Mama", "Papa"])).toBe(true);
+    expect(presentState("Mama", "papa")).toBe(false);
+  });
+  it("keeps the person visible while the entity is unknown", () => {
+    expect(presentState(undefined)).toBe(true);
+    expect(presentState("unavailable")).toBe(true);
   });
 });
