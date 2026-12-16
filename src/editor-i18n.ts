@@ -48,6 +48,9 @@ const EN: Dict = {
   l_auto_icons: "Auto icons by keyword",
   l_icon_patterns: "Custom icon rules",
   l_show_focus: "“Now / next” bar",
+  l_simple: "Simple mode (grandparents, kids)",
+  h_simple:
+    "Big type, only now/day/tasks, nobody edits – tick off and look. Icons and check boxes come on by themselves",
   l_show_search: "Search button (show only events matching a text)",
   l_task_check: "Check off tasks on the board",
   h_task_check: "A box next to each task marks it done in its todo list; a toast offers undo.",
@@ -307,6 +310,9 @@ const DE: Dict = {
   l_auto_icons: "Auto-Symbole nach Stichwort",
   l_icon_patterns: "Eigene Symbol-Regeln",
   l_show_focus: "„Jetzt / als Nächstes“-Leiste",
+  l_simple: "Einfacher Modus (Großeltern, Kinder)",
+  h_simple:
+    "Große Schrift, nur Jetzt/Tag/Aufgaben, niemand bearbeitet – nur schauen und abhaken. Symbole und Kästchen kommen von selbst",
   l_show_search: "Suchknopf (nur Termine mit einem Text zeigen)",
   l_task_check: "Aufgaben im Board abhaken",
   h_task_check:
@@ -565,6 +571,9 @@ const NL: Dict = {
   l_auto_icons: "Automatische iconen op trefwoord",
   l_icon_patterns: "Eigen icoonregels",
   l_show_focus: "“Nu / straks”-balk",
+  l_simple: "Eenvoudige modus (grootouders, kinderen)",
+  h_simple:
+    "Grote letters, alleen nu/dag/taken, niemand bewerkt – kijken en afvinken. Pictogrammen en vakjes gaan vanzelf aan",
   l_show_search: "Zoekknop (alleen afspraken met een tekst tonen)",
   l_task_check: "Taken afvinken op het bord",
   h_task_check:
@@ -835,6 +844,9 @@ const FR: Dict = {
   l_auto_icons: "Icônes auto par mot-clé",
   l_icon_patterns: "Règles d'icônes personnalisées",
   l_show_focus: "Barre « En cours / à suivre »",
+  l_simple: "Mode simple (grands-parents, enfants)",
+  h_simple:
+    "Gros caractères, seulement maintenant/jour/tâches, personne ne modifie – regarder et cocher. Icônes et cases s’activent seules",
   l_show_search: "Bouton de recherche (afficher seulement les événements contenant un texte)",
   l_task_check: "Cocher les tâches sur le tableau",
   h_task_check:
@@ -1112,6 +1124,9 @@ const ES: Dict = {
   l_auto_icons: "Iconos automáticos por palabra clave",
   l_icon_patterns: "Reglas de iconos personalizadas",
   l_show_focus: "Barra «Ahora / próximo»",
+  l_simple: "Modo sencillo (abuelos, niños)",
+  h_simple:
+    "Letra grande, solo ahora/día/tareas, nadie edita – mirar y marcar. Iconos y casillas se activan solos",
   l_show_search: "Botón de búsqueda (mostrar solo eventos con un texto)",
   l_task_check: "Marcar tareas en el panel",
   h_task_check:

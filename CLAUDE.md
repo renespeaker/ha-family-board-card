@@ -67,7 +67,9 @@ be mentioned as a hint. `src/shared/person-palette.ts` is mirrored in both repos
   only images – not built), blueprint `family_board_morning.yaml` (untested in a
   real HA), `views: tasks` (tasks view), per person `present_entity` /
   `present_state` / `present_from` + `present_every` (column folds away while not
-  here; week rhythm for alternating care). Preview: `?tasks=1&writable=1`.
+  here; week rhythm for alternating care), `simple` (big type, now/day/tasks only,
+  nobody edits, icons + check boxes on, hour height ≥ 96), guides in
+  `docs/guide-*.md` (EN/DE). Preview: `?tasks=1&writable=1` (`&simple=1`).
 - PR #57 (TypeScript 7): on hold until `@rollup/plugin-typescript` supports TS 7
   (12.3.0 does not). Check `npm view @rollup/plugin-typescript version`.
 

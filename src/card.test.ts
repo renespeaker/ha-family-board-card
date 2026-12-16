@@ -1787,6 +1787,55 @@ describe("people who are not here (present_*)", () => {
   });
 });
 
+describe("simple mode (simple)", () => {
+  const cfg: Partial<FamilyBoardConfig> = {
+    view: "week",
+    views: ["now", "day", "week", "month", "tasks"],
+    start_hour: 7,
+    end_hour: 20,
+    simple: true,
+    show_search: true,
+    quick_add: true,
+    persons: [{ name: "Ben", calendar: "calendar.ben", tasks: "todo.ben" }],
+  };
+  const opts = {
+    calendars: { "calendar.ben": [ev("Fußball", "10:00", "11:00")] },
+    writable: ["calendar.ben"],
+    todos: {
+      "todo.ben": [
+        { uid: "a", summary: "Zähne putzen", status: "needs_action", due: "2026-09-11" },
+      ],
+    },
+  };
+
+  it("keeps to the calm views and starts on one of them", async () => {
+    const { texts, el } = await mount(cfg, opts);
+    expect(texts(".switch button")).toEqual(["Jetzt", "Tag", "Aufgaben"]);
+    expect(el.hasAttribute("simple")).toBe(true);
+  });
+
+  it("lets nobody edit, but everyone tick off, with icons", async () => {
+    const m = await mount({ ...cfg, view: "day" }, opts);
+    const el = m.el as unknown as {
+      hass: Record<string, unknown>;
+      updateComplete: Promise<unknown>;
+    };
+    el.hass = { ...el.hass, user: { is_admin: true } };
+    await vi.advanceTimersByTimeAsync(0);
+    await el.updateComplete;
+    expect(m.root.querySelector(".event.draggable")).toBeNull();
+    expect(m.root.querySelector(".searchbtn, .quickbtn")).toBeNull();
+    expect(m.root.querySelector(".taskbox.check")).not.toBeNull();
+    expect(m.texts(".taskchip").join(" ")).toContain("🦷 Zähne putzen");
+  });
+
+  it("can still turn icons and ticking off down", async () => {
+    const m = await mount({ ...cfg, view: "day", auto_icons: false, task_check: false }, opts);
+    expect(m.root.querySelector(".taskbox.check")).toBeNull();
+    expect(m.texts(".taskchip").join(" ")).not.toContain("🦷");
+  });
+});
+
 describe("lock: only admins change things", () => {
   const cfg: Partial<FamilyBoardConfig> = {
     view: "day",

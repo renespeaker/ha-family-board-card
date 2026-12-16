@@ -832,6 +832,44 @@ for (const [view, dark, width] of [
   await page.close();
 }
 
+/* --- simple mode -------------------------------------------------------- */
+for (const [view, dark, width] of [
+  ["day", false, 1400],
+  ["day", true, 1400],
+  ["tasks", false, 400],
+]) {
+  const name = `${view}, ${width}px${dark ? ", dunkel" : ""}`;
+  const { page, errors } = await open({
+    view,
+    dark,
+    width,
+    writable: true,
+    extra: "&tasks=1&simple=1",
+  });
+  const r = await page.evaluate(() => {
+    const root = document.querySelector("family-board-card").shadowRoot;
+    return {
+      tabs: [...root.querySelectorAll(".switch button")].map((b) => b.textContent.trim()),
+      edit: !!root.querySelector(".event.draggable, .quickbtn"),
+      boxes: root.querySelectorAll(".taskbox.check").length,
+    };
+  });
+  check(
+    `Einfacher Modus: ruhige Ansichten, nichts bearbeitbar, Kästchen da (${name})`,
+    r.tabs.join() === "Jetzt,Tag,Aufgaben" && !r.edit && r.boxes > 0,
+    JSON.stringify(r),
+  );
+  const found = await axe(page, null, { rules: { "color-contrast": { enabled: false } } });
+  check(`axe: einfacher Modus ohne Fehler (${name})`, found.length === 0, found.join(", "));
+  const bleed = await page.evaluate(() => {
+    const el = document.querySelector("family-board-card");
+    return el.scrollWidth - el.clientWidth;
+  });
+  check(`Einfacher Modus läuft bei ${width}px nicht seitlich aus`, bleed <= 0, `${bleed}px`);
+  check(`keine Konsolenfehler (einfacher Modus, ${name})`, errors.length === 0, errors.join(" | "));
+  await page.close();
+}
+
 /* --- tasks view ------------------------------------------------------- */
 for (const [dark, width] of [
   [false, 1400],

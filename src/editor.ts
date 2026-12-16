@@ -328,6 +328,7 @@ export class FamilyBoardCardEditor extends LitElement implements LovelaceCardEdi
       ]),
       group(this._t("g_looks"), "mdi:palette", [
         { name: "show_focus", selector: { boolean: {} } },
+        { name: "simple", selector: { boolean: {} } },
         { name: "show_search", selector: { boolean: {} } },
         { name: "quick_add", selector: { boolean: {} } },
         { name: "ai_import", selector: { entity: { filter: { domain: "ai_task" } } } },

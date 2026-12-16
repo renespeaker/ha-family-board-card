@@ -141,6 +141,7 @@ export interface FamilyBoardConfig extends LovelaceCardConfig {
   late_warning?: number; // warn N minutes before an event with a place when that person is still home
   drag_drop?: boolean; // drag to move / resize events in the day view. default true
   compact?: boolean; // denser spacing + smaller fonts in one switch
+  simple?: boolean; // one switch for grandparents and kids: big type, few views, look and tick off only
   style?: StyleName; // ready-made look: classic (default), planner, blueprint, aurora, concrete, night, contrast, clear
   ha_theme?: string; // an installed Home Assistant theme for this card only
   show_search?: boolean; // a search button: show only events matching a text. default false
@@ -372,7 +373,10 @@ const FEAT_UPDATE = 4;
 
 /** Built-in keyword -> emoji map for auto_icons (DE + EN). First match wins. */
 const ICON_MAP: Array<[RegExp, string]> = [
-  [/zahnarzt|dentist|kieferortho/i, "🦷"],
+  [/zahnarzt|dentist|kieferortho|zähne|zaehne|teeth|zahnputz/i, "🦷"],
+  [/hausaufgab|homework/i, "📚"],
+  [/ranzen|schultasche|school ?bag/i, "🎒"],
+  [/aufräum|aufraeum|tidy/i, "🧸"],
   [/arzt|doctor|doktor|klinik|hospital|therapie|physio|impf/i, "🩺"],
   [/geburtstag|geb\.|birthday|jubiläum|jubilaeum|anniversary/i, "🎂"],
   [/schwimm|swim|hallenbad|baden/i, "🏊"],
@@ -597,6 +601,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
       this.style.removeProperty("--fb-col-min");
     }
     this.toggleAttribute("compact", config.compact === true);
+    this.toggleAttribute("simple", config.simple === true);
     const look = STYLES.includes(config.style as StyleName) ? config.style : "classic";
     if (look === "classic") this.removeAttribute("fbstyle");
     else this.setAttribute("fbstyle", look as string);
@@ -631,6 +636,11 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
   /** Views shown in the toggle (config order-independent, default all). */
   private get _enabledViews(): ViewName[] {
     const v = this._config?.views;
+    if (this._config?.simple === true) {
+      // simple mode keeps to the calm views; without a choice: now and today
+      const calm = (Array.isArray(v) ? v : []).filter((x) => ["now", "day", "tasks"].includes(x));
+      return ALL_VIEWS.filter((x) => (calm.length ? calm : ["now", "day"]).includes(x));
+    }
     const chosen = Array.isArray(v) ? ALL_VIEWS.filter((x) => v.includes(x)) : [];
     if (chosen.length) return chosen;
     // asking for the now view as default is enough to switch it on
@@ -1040,10 +1050,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
     const avail = board.clientHeight - chrome - 2;
     if (avail <= 0) return;
     const configuredPx =
-      Math.min(
-        HOUR_HEIGHT_MAX,
-        Math.max(HOUR_HEIGHT_MIN, this._config.hour_height ?? DEFAULT_HOUR_HEIGHT),
-      ) / 60;
+      Math.min(HOUR_HEIGHT_MAX, Math.max(HOUR_HEIGHT_MIN, this._hourHeight)) / 60;
     // shrink to fit, floored at the minimum readable height, capped at configured
     const px = Math.max(HOUR_HEIGHT_MIN / 60, Math.min(configuredPx, avail / span));
     if (Math.abs(px - this._fitPx) > 0.02) this._fitPx = px;
@@ -1882,7 +1889,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
   private _familyChip(r: RawEvent, date: Date) {
     const color = this._calMeta(r.calendar).color || "var(--secondary-text-color)";
     const icon = this._calIcon(r.calendar);
-    const emoji = !icon && this._config.auto_icons ? this._autoIcon(r.summary) : "";
+    const emoji = !icon && this._iconsOn ? this._autoIcon(r.summary) : "";
     const starts = toLocalDate(r.start) === toLocalDate(date);
     const time = !r.allDay && starts ? formatTime(this.hass, r.start) : "";
     const label = `${this._shown(r.summary, r.start)}${time ? `, ${time}` : ""} (${this._calLabel(r.calendar)})`;
@@ -1959,12 +1966,15 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
     return Math.min(240, Math.max(48, Number(this._config.hour_width) || 96)) / 60;
   }
   /** Pixels per minute, derived from the configurable hour height (or fit mode). */
+  /** Configured hour height; simple mode never goes below the largest, its big type needs it. */
+  private get _hourHeight(): number {
+    const h = Number(this._config.hour_height ?? DEFAULT_HOUR_HEIGHT) || DEFAULT_HOUR_HEIGHT;
+    return this._simple ? Math.max(h, HOUR_HEIGHT_MAX) : h;
+  }
+
   private get _pxPerMin(): number {
     if (this._config.fit_height && this._fitPx > 0) return this._fitPx;
-    const h = Math.min(
-      HOUR_HEIGHT_MAX,
-      Math.max(HOUR_HEIGHT_MIN, this._config.hour_height ?? DEFAULT_HOUR_HEIGHT),
-    );
+    const h = Math.min(HOUR_HEIGHT_MAX, Math.max(HOUR_HEIGHT_MIN, this._hourHeight));
     return h / 60;
   }
   private get _startMin(): number {
@@ -2209,7 +2219,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
   /** Emoji for a title via custom rules then the built-in keyword map. */
   /** Emoji for a title by keyword; `always` also when auto_icons is off (countdowns). */
   private _autoIcon(title: string, always = false): string {
-    if (this._config.auto_icons !== true && !always) return "";
+    if (!this._iconsOn && !always) return "";
     if (!title || HAS_EMOJI.test(title)) return "";
     const custom = this._config.icon_patterns;
     if (Array.isArray(custom)) {
@@ -2624,7 +2634,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
         <div class="top">
           <div class="titlewrap">
             <div class="title">${title}</div>
-            ${this._config.show_search ? this._searchButton() : nothing}
+            ${this._config.show_search && !this._simple ? this._searchButton() : nothing}
             ${this._quickOn ? this._quickButton() : nothing}
             ${this._importOn ? this._importButton() : nothing}
             ${this._config.show_overdue ? this._overduePill() : nothing}
@@ -2856,7 +2866,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
   private _taskChip(t: BoardTask) {
     const time = t.allDayDue ? "" : formatTime(this.hass, t.due);
     const label = t.overdue ? this._t("task_overdue") : this._t("task_due");
-    if (this._config.task_check) {
+    if (this._checkOn) {
       // two buttons side by side: the box checks off, the text opens the item
       return html`
         <div
@@ -2907,9 +2917,25 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
     </button>`;
   }
 
-  /** lock: a non-admin on this screen may look and check off, nothing more. */
+  /** lock: a non-admin on this screen may look and check off, nothing more. Simple mode: nobody edits. */
   private get _locked(): boolean {
+    if (this._simple) return true;
     return this._config.lock === true && !(this.hass as any)?.user?.is_admin;
+  }
+
+  /** simple: one switch for grandparents and kids. */
+  private get _simple(): boolean {
+    return this._config?.simple === true;
+  }
+  /** Emoji by keyword: auto_icons, or simple mode unless turned off. */
+  private get _iconsOn(): boolean {
+    const a = this._config?.auto_icons;
+    return a === true || (this._simple && a !== false);
+  }
+  /** Boxes to tick tasks off: task_check, or simple mode unless turned off. */
+  private get _checkOn(): boolean {
+    const c = this._config?.task_check;
+    return c === true || (this._simple && c !== false);
   }
 
   private _openTask(e: Event, t: BoardTask): void {
@@ -2966,7 +2992,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
    * Only with task_check, and never on a locked board.
    */
   private _addTaskList(idx: number): string | undefined {
-    if (!this._config.task_check || this._locked || this._isOff(idx)) return undefined;
+    if (!this._checkOn || this._locked || this._isOff(idx)) return undefined;
     const p = this._persons[idx];
     const lists = Array.isArray(p?.tasks) ? p.tasks : p?.tasks ? [p.tasks] : [];
     // TodoListEntityFeature.SET_DUE_DATE_ON_ITEM
@@ -3202,7 +3228,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
           if (this._isOff(i)) return nothing;
           const { current, next } = this._focusFor(i);
           const c = personColor(p, i, this._palette);
-          const icon = (r: RawEvent) => (this._config.auto_icons ? this._autoIcon(r.summary) : "");
+          const icon = (r: RawEvent) => (this._iconsOn ? this._autoIcon(r.summary) : "");
           return html`
             <div class="fchip" title=${this._personName(p, i)}>
               ${this._avatar(p, i)}
@@ -3265,7 +3291,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
       day: "numeric",
       month: "long",
     }).format(now);
-    const icon = (r: RawEvent) => (this._config.auto_icons ? this._autoIcon(r.summary) : "");
+    const icon = (r: RawEvent) => (this._iconsOn ? this._autoIcon(r.summary) : "");
     const late = this._lateWarnings();
     return html`
       <div class="now">
@@ -4124,7 +4150,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
       >${this._personName(person, t.personIdx)} ·
       ${t.overdue ? this._t("task_overdue") : this._t("task_due")}</span
     >`;
-    if (this._config.task_check) {
+    if (this._checkOn) {
       return html`
         <div class="agenda-row task checkable ${t.overdue ? "overdue" : ""}">
           ${time}
@@ -4400,7 +4426,11 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
   /* ---- quick add (quick_add) --------------------------------------- */
   /** On when asked for and someone on the board may create events. */
   private get _quickOn(): boolean {
-    return this._config.quick_add === true && this._persons.some((p) => this._personCanCreate(p));
+    return (
+      this._config.quick_add === true &&
+      !this._simple &&
+      this._persons.some((p) => this._personCanCreate(p))
+    );
   }
 
   private _quickButton() {
@@ -6209,6 +6239,32 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
     }
     :host([fbstyle="contrast"]) .nowline {
       border-top-width: 3px;
+    }
+
+    /* simple: big type and big targets for grandparents and kids */
+    :host([simple]) {
+      --fb-title-size: 22px;
+      --fb-name-size: 17px;
+      --fb-event-size: 16px;
+      --fb-time-size: 13px;
+      --fb-chip-size: 15px;
+      --fb-avatar-size: 48px;
+      --fb-event-pad: 8px 10px;
+      --fb-head-pad: 10px 6px;
+    }
+    :host([simple]) .taskbox.check {
+      width: 26px;
+      height: 26px;
+      line-height: 23px;
+      font-size: 15px;
+    }
+    :host([simple]) .titem,
+    :host([simple]) .listitem {
+      font-size: 17px;
+    }
+    :host([simple]) .switch button {
+      font-size: 17px;
+      padding: 10px 18px;
     }
 
     /* one-switch compact density */
