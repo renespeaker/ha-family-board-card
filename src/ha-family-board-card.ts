@@ -157,6 +157,8 @@ export interface FamilyBoardConfig extends LovelaceCardConfig {
   accent_color?: string; // highlight colour (selected tab, today); default: the theme's
   now_color?: string; // colour of the now line; default: the theme's error colour
   background_color?: string; // card background; text switches to dark or light to stay readable
+  background_image?: string; // own picture behind the board: /local/… or media-source://…
+  background_dim?: number; // % of the card colour laid over the picture so text stays readable. default 70
   map_url?: string; // location link template, {location} is replaced (URL-encoded)
   show_progress?: boolean; // progress bar on running events. default true
   family_calendars?: string | string[]; // calendar.* for everyone (holidays, bin collection …), shown above the people
@@ -990,6 +992,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
       this._maybeFetchPresence();
       this._ridePush();
       this._maybeLoadSaver();
+      this._maybeLoadBackground();
     } else if (
       (changed.has("_view") || changed.has("_weekOffset") || changed.has("_monthOffset")) &&
       this.hass &&
@@ -2499,6 +2502,49 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
     }
   }
 
+  /* ---- own background picture (background_image) -------------------- */
+  @state() private _bgUrl = "";
+  private _bgKey = "";
+
+  /**
+   * A /local/ or http(s) address is used as it is; a media-source:// one is
+   * resolved to a signed address, again every half hour so it never runs out.
+   */
+  private async _maybeLoadBackground(): Promise<void> {
+    const src = String(this._config.background_image ?? "").trim();
+    const slot = Math.floor(Date.now() / 1800000);
+    const key = src.startsWith("media-source://") ? `${src}|${slot}` : src;
+    if (key === this._bgKey) return;
+    this._bgKey = key;
+    if (!src) {
+      this._bgUrl = "";
+      return;
+    }
+    if (!src.startsWith("media-source://")) {
+      this._bgUrl = src;
+      return;
+    }
+    try {
+      const res: any = await this.hass.callWS({
+        type: "media_source/resolve_media",
+        media_content_id: src,
+      });
+      const url = String(res?.url ?? "");
+      const hassUrl = (this.hass as any).hassUrl;
+      this._bgUrl = url.startsWith("/") && typeof hassUrl === "function" ? hassUrl(url) : url;
+    } catch (_e) {
+      this._bgUrl = ""; // a picture that cannot be found simply is not shown
+    }
+  }
+
+  /** The picture and how much of the card colour lies over it. */
+  private _bgStyle(): string {
+    if (!this._bgUrl) return "";
+    const dim = Math.min(95, Math.max(0, Number(this._config.background_dim ?? 70)));
+    const url = this._bgUrl.replace(/["\\\n\r]/g, (c) => encodeURIComponent(c));
+    return `--fb-bg-image:url("${url}");--fb-bg-dim:${dim}%`;
+  }
+
   /** Signed URLs only live a short while, so each photo is resolved just before it shows. */
   private async _nextPhoto(): Promise<void> {
     const list = this._saverPhotos;
@@ -2630,7 +2676,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
     if (this._saverOn) return this._renderSaver();
     const title = this._config.title ?? this._t("board_title");
     return html`
-      <ha-card>
+      <ha-card class=${this._bgUrl ? "hasbg" : ""} style=${this._bgStyle()}>
         <div class="top">
           <div class="titlewrap">
             <div class="title">${title}</div>
@@ -2959,6 +3005,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
         item: t.uid,
         status,
       });
+      this._haptic(done ? "success" : "light");
       if (done) {
         this._showToast(this._t("task_done").replace("{task}", t.summary), {
           label: this._t("undo"),
@@ -2967,7 +3014,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
       }
     } catch (_e) {
       this._setTaskStatus(t.entity, t.uid, done ? "needs_action" : "completed");
-      this._showToast(this._t("save_failed"));
+      this._fail();
     }
   }
 
@@ -3056,7 +3103,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
       this._taskSig[entity] = ""; // read the list again
       this._maybeFetchTasks();
     } catch (_e) {
-      this._showToast(this._t("save_failed"));
+      this._fail();
     }
   }
 
@@ -3189,7 +3236,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
           this._taskSig[list] = "";
           this._maybeFetchTasks();
         } catch (_e) {
-          this._showToast(this._t("save_failed"));
+          this._fail();
         }
       }}
     >
@@ -4821,10 +4868,26 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
     });
     try {
       await this.hass.callService("notify", service, call);
+      this._haptic("success");
       this._showToast(this._t("ping_sent").replace("{name}", name));
     } catch (e) {
+      this._haptic("failure");
       this._showToast(this._t("ping_failed"));
     }
+  }
+
+  /**
+   * Haptic feedback in the Home Assistant app (iOS and Android). The app
+   * listens for this event on the window; a browser simply ignores it.
+   */
+  private _haptic(type: "success" | "failure" | "light" | "selection"): void {
+    this.dispatchEvent(new CustomEvent("haptic", { detail: type, bubbles: true, composed: true }));
+  }
+
+  /** Saving went wrong: a short buzz and the toast. */
+  private _fail(): void {
+    this._haptic("failure");
+    this._showToast(this._t("save_failed"));
   }
 
   private _showToast(text: string, action?: { label: string; run: () => void }): void {
@@ -4955,7 +5018,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
           .replace("{list}", this._calLabel(shop)),
       );
     } catch (_e) {
-      this._showToast(this._t("save_failed"));
+      this._fail();
     }
   }
 
@@ -5106,7 +5169,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
       this._taskSig[entity] = ""; // read the list again
       this._maybeFetchTasks();
     } catch (_e) {
-      this._showToast(this._t("save_failed"));
+      this._fail();
     }
   }
 
@@ -5168,7 +5231,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
       this._taskSig[entity] = ""; // read the list again
       this._maybeFetchTasks();
     } catch (e) {
-      this._showToast(this._t("save_failed"));
+      this._fail();
     }
   }
 
@@ -5182,7 +5245,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
       this._taskSig[entity] = "";
       this._maybeFetchTasks();
     } catch (err) {
-      this._showToast(this._t("save_failed"));
+      this._fail();
     }
   }
 
@@ -5587,6 +5650,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
         });
       }
       this._dialog = undefined;
+      this._haptic("success");
       await this._refetch();
     } catch (e: any) {
       this._dialog = { ...d, busy: false, error: e?.message || this._t("save_failed") };
@@ -5606,6 +5670,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
         recurrence_range: d.recurring ? d.recurrenceRange : "",
       });
       this._dialog = undefined;
+      this._haptic("success");
       await this._refetch();
     } catch (e: any) {
       this._dialog = { ...d, busy: false, error: e?.message || this._t("delete_failed") };
@@ -5870,6 +5935,16 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
     ha-card {
       overflow: hidden;
       color: var(--primary-text-color);
+    }
+    /* background_image: the picture, with the card colour laid over it.
+       Doubled class: it must win over the backgrounds of the ready-made styles. */
+    :host ha-card.hasbg.hasbg {
+      background:
+        linear-gradient(
+          color-mix(in srgb, var(--card-background-color, #fff) var(--fb-bg-dim), transparent),
+          color-mix(in srgb, var(--card-background-color, #fff) var(--fb-bg-dim), transparent)
+        ),
+        var(--fb-bg-image) center / cover no-repeat;
     }
     .top {
       display: flex;

@@ -726,6 +726,42 @@ export class FamilyBoardCardEditor extends LitElement implements LovelaceCardEdi
         "#1c1c1e",
         "#0f172a",
       ])}
+      <ha-form
+        class="bg-image"
+        .hass=${this.hass}
+        .data=${{
+          background_image: this._config.background_image ?? "",
+          background_dim: this._config.background_dim ?? 70,
+        }}
+        .schema=${[
+          { name: "background_image", selector: { text: {} } },
+          ...(this._config.background_image
+            ? [
+                {
+                  name: "background_dim",
+                  selector: {
+                    number: { min: 0, max: 95, step: 5, mode: "slider", unit_of_measurement: "%" },
+                  },
+                },
+              ]
+            : []),
+        ]}
+        .computeLabel=${this._label}
+        .computeHelper=${this._helper}
+        @value-changed=${(e: CustomEvent) => {
+          const v = e.detail.value as { background_image?: string; background_dim?: number };
+          const cfg = { ...this._config, persons: this._persons } as Record<string, unknown>;
+          const img = v.background_image?.trim();
+          if (img) {
+            cfg.background_image = img;
+            cfg.background_dim = v.background_dim;
+          } else {
+            delete cfg.background_image;
+            delete cfg.background_dim;
+          }
+          this._emit(cfg as unknown as FamilyBoardConfig);
+        }}
+      ></ha-form>
       <div class="hint">${this._t("look_hint")}</div>
     `;
   }

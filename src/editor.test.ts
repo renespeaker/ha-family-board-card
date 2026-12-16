@@ -380,6 +380,31 @@ describe("look: style, palette and colours", () => {
     expect("ha_theme" in seen[seen.length - 1]).toBe(false);
   });
 
+  it("writes the background picture with its dimming, and removes both together", async () => {
+    const { el, root } = await mountEditor();
+    const seen = changes(el);
+    const form = () =>
+      root.querySelector<HTMLElement & { schema: Array<{ name: string }> }>("ha-form.bg-image")!;
+    expect(form().schema.map((s) => s.name)).toEqual(["background_image"]);
+    form().dispatchEvent(
+      new CustomEvent("value-changed", {
+        detail: { value: { background_image: " /local/wand.jpg ", background_dim: 60 } },
+      }),
+    );
+    const last = seen[seen.length - 1];
+    expect([last.background_image, last.background_dim]).toEqual(["/local/wand.jpg", 60]);
+    (el as Ed).setConfig(last);
+    await (el as Ed).updateComplete;
+    expect(form().schema.map((s) => s.name)).toEqual(["background_image", "background_dim"]);
+    form().dispatchEvent(
+      new CustomEvent("value-changed", {
+        detail: { value: { background_image: "", background_dim: 60 } },
+      }),
+    );
+    const cleared = seen[seen.length - 1];
+    expect("background_image" in cleared || "background_dim" in cleared).toBe(false);
+  });
+
   it("a palette changes the person dots and the colours offered per person", async () => {
     const { el, root } = await mountEditor({
       persons: [{ name: "Anna" }, { name: "Ben" }],

@@ -262,6 +262,11 @@ const EN: Dict = {
   l_accent_color: "Accent colour",
   l_now_color: "Now line",
   l_background_color: "Background",
+  l_background_image: "Own background picture",
+  h_background_image:
+    "e.g. /local/family.jpg or media-source://media_source/local/photos/garden.jpg",
+  l_background_dim: "Picture covered by the card colour",
+  h_background_dim: "More = text easier to read, less = more of the picture",
   l_ha_theme: "Theme for this card (installed Home Assistant themes)",
   h_ha_theme:
     "Used by the Classic style; the other styles bring their own colours. Light and dark follow Home Assistant.",
@@ -522,6 +527,11 @@ const DE: Dict = {
   l_accent_color: "Akzentfarbe",
   l_now_color: "Jetzt-Linie",
   l_background_color: "Hintergrund",
+  l_background_image: "Eigenes Hintergrundbild",
+  h_background_image:
+    "z. B. /local/familie.jpg oder media-source://media_source/local/fotos/garten.jpg",
+  l_background_dim: "Bild abgedeckt mit der Kartenfarbe",
+  h_background_dim: "Mehr = Text besser lesbar, weniger = mehr vom Bild",
   l_ha_theme: "Theme für diese Karte (installierte Home-Assistant-Themes)",
   h_ha_theme:
     "Gilt für das Design „Klassisch“; die anderen Designs bringen eigene Farben mit. Hell und Dunkel folgen Home Assistant.",
@@ -795,6 +805,10 @@ const NL: Dict = {
   l_accent_color: "Accentkleur",
   l_now_color: "Nu-lijn",
   l_background_color: "Achtergrond",
+  l_background_image: "Eigen achtergrondafbeelding",
+  h_background_image: "bijv. /local/gezin.jpg of media-source://media_source/local/fotos/tuin.jpg",
+  l_background_dim: "Afbeelding bedekt met de kaartkleur",
+  h_background_dim: "Meer = tekst beter leesbaar, minder = meer van de afbeelding",
   l_ha_theme: "Thema voor deze kaart (geïnstalleerde Home Assistant-thema's)",
   h_ha_theme:
     "Geldt voor de stijl Klassiek; de andere stijlen hebben eigen kleuren. Licht en donker volgen Home Assistant.",
@@ -1075,6 +1089,11 @@ const FR: Dict = {
   l_accent_color: "Couleur d'accent",
   l_now_color: "Ligne de l'heure actuelle",
   l_background_color: "Arrière-plan",
+  l_background_image: "Image de fond personnelle",
+  h_background_image:
+    "p. ex. /local/famille.jpg ou media-source://media_source/local/photos/jardin.jpg",
+  l_background_dim: "Image couverte par la couleur de la carte",
+  h_background_dim: "Plus = texte plus lisible, moins = plus d’image",
   l_ha_theme: "Thème pour cette carte (thèmes Home Assistant installés)",
   h_ha_theme:
     "S'applique au style Classique ; les autres styles ont leurs propres couleurs. Clair et sombre suivent Home Assistant.",
@@ -1350,6 +1369,11 @@ const ES: Dict = {
   l_accent_color: "Color de acento",
   l_now_color: "Línea de hora actual",
   l_background_color: "Fondo",
+  l_background_image: "Imagen de fondo propia",
+  h_background_image:
+    "p. ej. /local/familia.jpg o media-source://media_source/local/fotos/jardin.jpg",
+  l_background_dim: "Imagen cubierta por el color de la tarjeta",
+  h_background_dim: "Más = texto más legible, menos = más imagen",
   l_ha_theme: "Tema para esta tarjeta (temas de Home Assistant instalados)",
   h_ha_theme:
     "Se aplica al estilo Clásico; los demás estilos traen sus propios colores. Claro y oscuro siguen a Home Assistant.",

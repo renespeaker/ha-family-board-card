@@ -1240,6 +1240,21 @@ describe("checking tasks off (task_check) and the overdue counter", () => {
     expect(root.querySelectorAll(".taskchip")).toHaveLength(2);
   });
 
+  it("gives haptic feedback in the app: success when done, failure when refused", async () => {
+    const { el, root } = await mount({ ...base, task_check: true }, { todos });
+    const felt: string[] = [];
+    window.addEventListener("haptic", (e) => felt.push((e as CustomEvent).detail));
+    root.querySelector<HTMLButtonElement>(".taskbox.check")!.click();
+    await settle(el);
+    (el as unknown as { hass: { callService: () => Promise<void> } }).hass.callService =
+      async () => {
+        throw new Error("nope");
+      };
+    root.querySelector<HTMLButtonElement>(".taskbox.check")!.click();
+    await settle(el);
+    expect(felt).toEqual(["success", "failure"]);
+  });
+
   it("brings the task back when Home Assistant refuses", async () => {
     const { el, root } = await mount({ ...base, task_check: true }, { todos });
     (el as unknown as { hass: { callService: () => Promise<void> } }).hass.callService =
@@ -1784,6 +1799,49 @@ describe("people who are not here (present_*)", () => {
       { states: { "input_select.bei": "Mama" } },
     );
     expect(offHeads(m.root)).toEqual([true]);
+  });
+});
+
+describe("own background picture (background_image)", () => {
+  const base: Partial<FamilyBoardConfig> = {
+    view: "day",
+    views: ["day"],
+    persons: [{ name: "Anna" }],
+  };
+  const card = (root: ShadowRoot) => root.querySelector("ha-card") as HTMLElement;
+
+  it("is not there unless asked for", async () => {
+    const { root } = await mount(base);
+    expect(card(root).classList.contains("hasbg")).toBe(false);
+  });
+
+  it("uses a /local/ picture as it is, with the dimming", async () => {
+    const { root } = await mount({
+      ...base,
+      background_image: "/local/wand.jpg",
+      background_dim: 60,
+    });
+    expect(card(root).classList.contains("hasbg")).toBe(true);
+    expect(card(root).getAttribute("style")).toBe(
+      '--fb-bg-image:url("/local/wand.jpg");--fb-bg-dim:60%',
+    );
+  });
+
+  it("resolves a picture from the media folder", async () => {
+    const { root, wsCalls } = await mount({
+      ...base,
+      background_image: "media-source://media_source/local/fotos/garten.jpg",
+    });
+    expect(wsCalls.find((c) => c.type === "media_source/resolve_media")?.media_content_id).toBe(
+      "media-source://media_source/local/fotos/garten.jpg",
+    );
+    expect(card(root).getAttribute("style")).toContain('url("/media/local/garten.jpg?authSig=x")');
+    expect(card(root).getAttribute("style")).toContain("--fb-bg-dim:70%");
+  });
+
+  it("cannot break out of the CSS with a quote in the address", async () => {
+    const { root } = await mount({ ...base, background_image: '/local/a");color:red;("' });
+    expect(card(root).getAttribute("style")).not.toContain('a");');
   });
 });
 
