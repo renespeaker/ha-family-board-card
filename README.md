@@ -61,11 +61,13 @@ A family calendar — a “who is where, when” board — for [Home Assistant](
 - **Tasks on the board** – with `task_check: true` every task gets a box: a tap checks it off in its list, “Undo” brings it back. A “＋ Task” field under each person adds a task for the day shown (into the first of their lists that keeps due dates). `show_overdue: true` shows “2 overdue” next to the title until everything is done. With `auto_icons` tasks get their emoji too – 🦷, 🎒, 🧸 – so children who cannot read yet find theirs.
 - **Tasks view** – add `tasks` to `views` for a page of its own: a column per person with every open task, grouped into overdue, today, coming up and without a date. Check off with undo, add a task at the bottom of each column; the `lists` sit below.
 - **Lists side by side** – `lists: [todo.shopping, todo.household]` puts any todo lists (Bring!, local, Todoist …) next to each other below the day view: check off with undo, add an item right there.
-- **Meal plan** – `meal_calendars` takes the calendar of your meal plan (the Mealie meal plan calendars or a local calendar). The meal of the day comes first with 🍽; a tap shows the description and the ingredients – bullet lines, or the lines under “Ingredients:”. With `shopping_list: todo.shopping` one tap puts the ingredients that are missing on the list; what is already there is skipped.
+- **Meal plan** – `meal_calendars` takes the calendar of your meal plan (the Mealie meal plan calendars or a local calendar). The meal of the day comes first with 🍽; a tap shows the description and the ingredients – bullet lines, or the lines under “Ingredients:”. With `shopping_list: todo.shopping` one tap puts the ingredients that are missing on the list; what is already there is skipped. With the Mealie integration, `mealie_entry` fetches the ingredients from the meal's recipe when its notes list none.
 - **New event by sentence** – `quick_add: true` adds a ＋ button: type “Ben football Saturday 11am”, “Mia swimming every Tuesday 5:30pm” or “Dentist Zoé 8.1. 9:15” (German or English) and the usual new-event dialog opens filled in – person, day, time, repeat and title – to check and save. Runs entirely in the card, no AI, no cloud.
-- **Dates from a letter** – `ai_import: ai_task.…` (or `true` for the default AI Task entity) adds a 📄 button: paste a school letter or an e-mail, Home Assistant's AI Task finds the dates, and you tick, assign a person and save. Nothing is saved before you have checked it. Needs an AI Task entity in Home Assistant; the text goes to the AI service you have set up there.
+- **Dates from a letter** – `ai_import: ai_task.…` (or `true` for the default AI Task entity) adds a 📄 button: paste a school letter or an e-mail, Home Assistant's AI Task finds the dates, and you tick, assign a person and save. Nothing is saved before you have checked it. Administrators can also take a photo of the letter; it is uploaded to the media folder for the AI and removed again right after. Needs an AI Task entity in Home Assistant; text and photo go to the AI service you have set up there.
 - **Simple mode** – `simple: true` is one switch for a tablet at the grandparents' or in the children's room: big type and big targets, only the now, day and tasks views, nobody edits – looking and ticking off is all. Emoji for events and tasks and the check boxes come on by themselves (turn them off with `auto_icons: false` / `task_check: false`).
 - **Only who is here** – a person's column folds away while they are not around: `present_entity` follows any entity (an `input_boolean` “Mia is with us”, a `person`, an `input_select` with `present_state: [Dad]`), and `present_from` + `present_every` follow a week rhythm for alternating care or weekly commuters (`present_from: 2027-01-04`, `present_every: 2` = every other week from that week on, as shown on the board). A tap on the header still brings the column back.
+- **QR code in the event** – with `event_qr: true` an event's dialog shows a QR code: scanned with a phone it adds the event to that phone's own calendar, or opens the way to its place.
+- **Own background picture** – `background_image` puts a picture behind the board (`/local/…` or a picture from the media folder, `media-source://…`); `background_dim` (default 70 %) lays the card colour over it so the text stays readable.
 - **Lock** – `lock: true`: users who are not administrators can look and check off, but cannot create, move, edit or delete events or add tasks. Meant for the tablet in the hallway; lists and the pin board stay open.
 - **Morning briefing** – an automation template sends each person a push every morning: today's events, due tasks, weather and dinner, with a button that checks off the first task (see “Phone and wall tablet”).
 - **Slim header** – `slim_header` moves the weekday buttons onto the navigation line and puts the avatar next to the name: about 40 px less header, more room for the day.
@@ -74,6 +76,9 @@ A family calendar — a “who is where, when” board — for [Home Assistant](
 - **Phone and wall tablet** – the board works together with the Home Assistant companion app:
   - **Pin board** – `pinboard: todo.pinboard` shows a to-do list as sticky notes on the wall. Anyone adds a note from the phone, by voice or from the wall itself; a tap on ✓ ticks it off.
   - **Messages to a phone** – give a person their phone (`notify`, or `auto` to find it through the person) and a 📣 button appears: “🍽️ Dinner's ready”, “📞 Please call” or your own `ping_topics`. “When are you home?” comes with answer buttons and a text field.
+  - **Do not disturb** – `dnd_entity` per person takes the do-not-disturb sensor (Android) or focus sensor (iOS) of the companion app: 🔕 shows on the board, the 📣 menu says so and messages arrive quietly. A topic with a leading `!` (e.g. `"! 🆘 Please call right now"`) is sent as a critical alert that rings anyway. **This is no replacement for an emergency call** – notifications can be late or lost.
+  - **Haptics** – in the Home Assistant app, checking off, saving and sending give a short vibration.
+  - **Kids' phone battery** – add the companion app's battery sensor to `badges` (e.g. `sensor.mias_phone_battery_level`) and it shows as a chip under the person.
   - **Wall messages** – `message_entity: input_text.…` shows “Ben: home at 6:30, traffic” big on the wall, also on the screensaver. Answers from the phone land there through the included automation template; anyone can also write into the helper from the app.
   - **Where everyone really was** – `show_presence: true` adds “since 17:10” to the status, and the timeline draws today's real places under the plan: home, away, school, office.
   - **Arrival time** – `eta` per person (a travel-time sensor) shows “home in 12 min” while they are away.
@@ -172,6 +177,7 @@ persons:
 |--------|------|---------|-------------|
 | `persons` | list | – | 1–10 people with `name`, `person`, `calendar` (string **or list**), optionally `color`, `badges` (entities as chips), `hidden` (starts collapsed), `driver` (drives: rides get assigned to them) `title_prefix` (only events whose title starts with it or names it in a joint flag like `R+B`; several separated by `;` – see below), `claim_prefix` (takes events with this title prefix from shared calendars, see below), `notify` (the phone: `mobile_app_…` or `auto`) and `eta` (travel-time sensor) |
 | `persons[].tasks` | string/list | – | `todo.*` list(s) of this person; tasks due today and overdue ones appear as chips (day view + agenda). Without it the card queries no list at all |
+| `persons[].dnd_entity` | entity | – | The phone's do-not-disturb / focus sensor: 🔕 on the board, pings arrive quietly |
 | `persons[].present_entity` | entity | – | The column folds away while this entity says “not here” (`off`, `not_home`, `0` …); `present_state` lists own “here” states |
 | `persons[].present_from` / `present_every` | date / number | – / `2` | Week rhythm: here in the week of that date and then every N weeks |
 | `hide_empty_persons` | boolean | `false` | Week view: hide people without events in that week |
@@ -182,7 +188,7 @@ persons:
 | `message_entity` | entity | – | `input_text.*` whose text (“Name: text”) shows big on the wall; see “Phone and wall tablet” below |
 | `message_hours` | number | `3` | How long a wall message stays visible |
 | `show_presence` | boolean | `false` | “since 17:10” in the status, and today's real places as a strip in the timeline |
-| `ping_topics` | list | dinner, call, groceries, when home? | Topics of the 📣 button; a leading `?` asks for an answer |
+| `ping_topics` | list | dinner, call, groceries, when home? | Topics of the 📣 button; a leading `?` asks for an answer, a leading `!` sends a critical alert (no emergency-call replacement) |
 | `ride_push` | number | `0` | Minutes before a ride to send the driver a push (needs `driver` and `notify`) |
 | `gap_min` | number | `60` | How many minutes a gap between two of a person's events must reach to be flagged (0 = off) |
 | `show_focus` | boolean | `false` | “Now / next” bar per person above the views |
@@ -192,6 +198,7 @@ persons:
 | `lists` | list | – | `todo.*` lists side by side below the day and timeline views; check off and add |
 | `meal_calendars` | string/list | – | Calendar(s) with the meal plan; shown first with 🍽, a tap shows recipe and ingredients |
 | `shopping_list` | entity | – | `todo.*` list the missing ingredients of a meal go into |
+| `mealie_entry` | string | – | Config entry of the Mealie integration: ingredients from the meal's recipe when its notes list none |
 | `quick_add` | boolean | `false` | ＋ button: a new event from a sentence (“Ben football Saturday 11am”), opened to check |
 | `ai_import` | entity/boolean | – | 📄 button: dates from a pasted letter via Home Assistant's AI Task (`ai_task.*` or `true`) |
 | `simple` | boolean | `false` | Big type, only now/day/tasks, no editing; icons and check boxes on |
@@ -220,6 +227,8 @@ persons:
 | `style` | string | `classic` | Ready-made design: `classic` (your HA theme), `planner`, `blueprint`, `aurora`, `concrete`, `night`, `contrast`, `clear` (light and dark follow Home Assistant) |
 | `palette` | string | `default` | Person colours: `default`, `pastel`, `vivid`, `earth`, `colorblind`, `system` (the `contrast` style uses `colorblind`, `clear` uses `system` unless set) |
 | `ha_theme` | string | – | An installed Home Assistant theme for this card only, e.g. `Catppuccin Mocha`; its light/dark part follows HA. Applies to the `classic` style; `accent_color` & co. still win |
+| `background_image` / `background_dim` | string / number | – / `70` | Picture behind the board (`/local/…` or `media-source://…`) and how much of the card colour lies over it (%) |
+| `event_qr` | boolean | `false` | QR code in the event dialog: add the event to a phone's calendar, or the way to its place |
 | `accent_color` / `now_color` / `background_color` | colour | – | `#rrggbb` for the highlight, the now line and the card background; text switches to dark or light to stay readable |
 | `map_url` | string | Google | Template for the location link, `{location}` is substituted, e.g. `https://maps.apple.com/?q={location}` |
 | `event_size` | number | – | Font size of the event titles in px (editor slider, sets `--fb-event-size`) |

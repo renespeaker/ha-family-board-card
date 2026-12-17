@@ -69,12 +69,23 @@ be mentioned as a hint. `src/shared/person-palette.ts` is mirrored in both repos
   `present_state` / `present_from` + `present_every` (column folds away while not
   here; week rhythm for alternating care), `simple` (big type, now/day/tasks only,
   nobody edits, icons + check boxes on, hour height ≥ 96), guides in
-  `docs/guide-*.md` (EN/DE). Preview: `?tasks=1&writable=1` (`&simple=1`).
+  `docs/guide-*.md` (EN/DE). Backlog items released by the maintainer (Dec
+  2026) and built here too: `background_image` / `background_dim`, haptics
+  (`haptic` event), `dnd_entity` per person (🔕, quiet pings), urgent ping
+  topics with `!` (critical alert, "no emergency-call replacement"),
+  `event_qr` (VEVENT / way there, `src/qr.ts`, `qrcode-generator`), letter
+  photo for admins (upload → AI Task → removed), `mealie_entry` (ingredients
+  via `mealie.get_mealplan` / `get_recipe`, untested against a real Mealie).
+  Preview: `?tasks=1&writable=1` (`&simple=1`, `&bg=1`).
 - PR #57 (TypeScript 7): on hold until `@rollup/plugin-typescript` supports TS 7
   (12.3.0 does not). Check `npm view @rollup/plugin-typescript version`.
 
 ## Backlog (on hold – the maintainer wants to think it through first)
-Do not start these without asking.
+Do not start these without asking. Released and built in Dec 2026 (branch
+`claude/board-tasks`): background image, do-not-disturb, QR code, SOS topic,
+haptics, battery recipe, Mealie ingredients. Still open: phone layout tweaks
+inside the app, merging amounts / servings for the meal planner, a weekly
+"next week's ingredients" blueprint, recipes without Mealie.
 - **Styles / themes – done in v0.36.0:** `style` (classic, planner, blueprint,
   aurora, concrete, night, contrast) as complete designs drawn in CSS/SVG,
   `palette`, `accent_color`, `now_color`, `background_color`; editor tiles.
