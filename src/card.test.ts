@@ -1209,6 +1209,16 @@ describe("checking tasks off (task_check) and the overdue counter", () => {
     }
   };
 
+  it("shows no to-dos at all and asks for no list when switched off", async () => {
+    const { root, wsCalls, texts } = await mount(
+      { ...base, views: ["day", "tasks"], task_check: true, show_overdue: true, show_tasks: false },
+      { todos },
+    );
+    expect(root.querySelectorAll(".taskchip, .taskadd, .overdue-pill")).toHaveLength(0);
+    expect(wsCalls.filter((c) => c.type === "todo/item/list")).toHaveLength(0);
+    expect(texts(".switch button")).not.toContain("Aufgaben");
+  });
+
   it("keeps the old chip (opens the item, no box) unless switched on", async () => {
     const { root } = await mount(base, { todos });
     expect(root.querySelectorAll(".taskchip")).toHaveLength(2);

@@ -193,6 +193,7 @@ persons:
 | `gap_min` | number | `60` | How many minutes a gap between two of a person's events must reach to be flagged (0 = off) |
 | `show_focus` | boolean | `false` | “Now / next” bar per person above the views |
 | `show_search` | boolean | `false` | A search button: shows only events whose title, place, notes or person contain the text (in the period shown) |
+| `show_tasks` | boolean | `true` | Show the people's to-dos at all (chips, tasks view, counter); `false` hides them without removing the lists |
 | `task_check` | boolean | `false` | A box next to each task checks it off (with undo); “＋ Task” adds one for the day shown |
 | `show_overdue` | boolean | `false` | “2 overdue” next to the title while tasks are overdue |
 | `lists` | list | – | `todo.*` lists side by side below the day and timeline views; check off and add |

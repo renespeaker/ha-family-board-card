@@ -25,6 +25,8 @@ interface PersonConfig {
 const VIEW_VALUES = ["now", "day", "timeline", "week", "month", "agenda", "tasks"];
 /** What the card shows when `views` is unset ("now" is opt-in). */
 const DEFAULT_VIEWS = ["day", "timeline", "week", "month", "agenda"];
+/** Card switches that are on unless set to false. */
+const DEFAULT_ON = ["drag_drop", "show_now_line", "show_progress", "dim_past", "show_tasks"];
 
 // One ha-form per person row, with entity pickers filtered by domain.
 const PERSON_SCHEMA = [
@@ -139,7 +141,13 @@ export class FamilyBoardCardEditor extends LitElement implements LovelaceCardEdi
   }
 
   private get _settingsData() {
-    return { ...this._config, time_grid: String(this._config.time_grid ?? 30) };
+    const data: Record<string, unknown> = {
+      ...this._config,
+      time_grid: String(this._config.time_grid ?? 30),
+    };
+    // switches that are on unless turned off must also look on in the editor
+    for (const k of DEFAULT_ON) data[k] = (this._config as Record<string, unknown>)[k] !== false;
+    return data;
   }
 
   /** Grouped settings schema; irrelevant fields are hidden contextually. */
@@ -241,16 +249,6 @@ export class FamilyBoardCardEditor extends LitElement implements LovelaceCardEdi
         name: "family_calendars",
         selector: { entity: { filter: { domain: "calendar" }, multiple: true } },
       },
-      {
-        name: "meal_calendars",
-        selector: { entity: { filter: { domain: "calendar" }, multiple: true } },
-      },
-      ...(cfg.meal_calendars
-        ? [
-            { name: "shopping_list", selector: { entity: { filter: { domain: "todo" } } } },
-            { name: "mealie_entry", selector: { config_entry: { integration: "mealie" } } },
-          ]
-        : []),
       ...(views.includes("now")
         ? [{ name: "countdowns", selector: { text: { multiple: true } } }]
         : []),
@@ -316,6 +314,28 @@ export class FamilyBoardCardEditor extends LitElement implements LovelaceCardEdi
           },
         },
       ]),
+      // everything about to-dos, lists and meals in one place
+      group(this._t("g_tasks"), "mdi:checkbox-marked-outline", [
+        { name: "show_tasks", selector: { boolean: {} } },
+        // checking off and the counter only mean something while the to-dos show
+        ...(hasTasks && cfg.show_tasks !== false
+          ? [
+              { name: "task_check", selector: { boolean: {} } },
+              { name: "show_overdue", selector: { boolean: {} } },
+            ]
+          : []),
+        { name: "lists", selector: { entity: { filter: { domain: "todo" }, multiple: true } } },
+        {
+          name: "meal_calendars",
+          selector: { entity: { filter: { domain: "calendar" }, multiple: true } },
+        },
+        ...(cfg.meal_calendars
+          ? [
+              { name: "shopping_list", selector: { entity: { filter: { domain: "todo" } } } },
+              { name: "mealie_entry", selector: { config_entry: { integration: "mealie" } } },
+            ]
+          : []),
+      ]),
       group(this._t("g_layout"), "mdi:resize", layout),
       group(this._t("g_filters"), "mdi:broom", [
         { name: "hide_patterns", selector: { text: { multiple: true } } },
@@ -341,13 +361,6 @@ export class FamilyBoardCardEditor extends LitElement implements LovelaceCardEdi
         { name: "event_qr", selector: { boolean: {} } },
         { name: "quick_add", selector: { boolean: {} } },
         { name: "ai_import", selector: { entity: { filter: { domain: "ai_task" } } } },
-        // checking off and the overdue count only mean something with task lists
-        ...(hasTasks
-          ? [
-              { name: "task_check", selector: { boolean: {} } },
-              { name: "show_overdue", selector: { boolean: {} } },
-            ]
-          : []),
         { name: "show_alerts", selector: { boolean: {} } },
         {
           name: "late_warning",
@@ -413,7 +426,6 @@ export class FamilyBoardCardEditor extends LitElement implements LovelaceCardEdi
       group(this._t("g_kiosk"), "mdi:tablet-dashboard", extras),
       group(this._t("g_phone"), "mdi:cellphone-message", [
         { name: "pinboard", selector: { entity: { filter: { domain: "todo" } } } },
-        { name: "lists", selector: { entity: { filter: { domain: "todo" }, multiple: true } } },
         { name: "message_entity", selector: { entity: { filter: { domain: "input_text" } } } },
         ...(cfg.message_entity
           ? [
@@ -445,9 +457,18 @@ export class FamilyBoardCardEditor extends LitElement implements LovelaceCardEdi
     ev.stopPropagation();
     const next = { ...ev.detail.value };
     if (typeof next.time_grid === "string") next.time_grid = Number(next.time_grid);
+
     // keep persons + calendars untouched by the settings form
+    // a default-on switch that is on stays out of the YAML, as before
+    const base = { ...this._config } as Record<string, unknown>;
+    for (const k of DEFAULT_ON) {
+      if (next[k] !== false) {
+        delete next[k];
+        delete base[k];
+      }
+    }
     this._emit({
-      ...this._config,
+      ...(base as FamilyBoardConfig),
       ...next,
       persons: this._persons,
       ...(this._config.calendars ? { calendars: this._config.calendars } : {}),

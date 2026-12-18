@@ -58,25 +58,20 @@ be mentioned as a hint. `src/shared/person-palette.ts` is mirrored in both repos
   visible change and look at the images before committing them.
 - New features get tests; verify a test bites by briefly breaking the code.
 - New views/options are opt-in so existing boards don't change.
+- **Every option must be settable in the visual editor** (beginners never touch
+  YAML). `editor.test.ts` fails when a card or person option is missing there.
+  Switches that default to on go into `DEFAULT_ON` in `editor.ts`, so they look
+  on in the editor and stay out of the YAML.
 
 ## Open items
-- Branch `claude/board-tasks` (not released, maintainer tests first): `task_check`
-  (check off + "＋ Task"), `show_overdue`, every-2-weeks repeat, `lists`, `lock`,
-  `quick_add` (sentence parser `parseQuickAdd`, DE/EN), `meal_calendars` +
-  `shopping_list`, `ai_import` (AI Task, text paste; image upload needs admin and
-  only images – not built), blueprint `family_board_morning.yaml` (untested in a
-  real HA), `views: tasks` (tasks view), per person `present_entity` /
-  `present_state` / `present_from` + `present_every` (column folds away while not
-  here; week rhythm for alternating care), `simple` (big type, now/day/tasks only,
-  nobody edits, icons + check boxes on, hour height ≥ 96), guides in
-  `docs/guide-*.md` (EN/DE). Backlog items released by the maintainer (Dec
-  2026) and built here too: `background_image` / `background_dim`, haptics
-  (`haptic` event), `dnd_entity` per person (🔕, quiet pings), urgent ping
-  topics with `!` (critical alert, "no emergency-call replacement"),
-  `event_qr` (VEVENT / way there, `src/qr.ts`, `qrcode-generator`), letter
-  photo for admins (upload → AI Task → removed), `mealie_entry` (ingredients
-  via `mealie.get_mealplan` / `get_recipe`, untested against a real Mealie).
-  Preview: `?tasks=1&writable=1` (`&simple=1`, `&bg=1`).
+- v0.41.0 (Dec 2026, PR #125) released the family hub: tasks (`task_check`,
+  `show_overdue`, `views: tasks`, `show_tasks`), `lists`, meals (`meal_calendars`,
+  `shopping_list`, `mealie_entry`), `quick_add`, `ai_import` (text, photo for
+  admins), `lock`, `simple`, `present_*`, `dnd_entity`, `!` ping topics,
+  `event_qr`, `background_image`, haptics, morning blueprint, guides in
+  `docs/guide-*.md`. Not yet tried against real services: Mealie, critical
+  alerts on phones, photo upload, morning blueprint. Preview harness:
+  `?tasks=1&writable=1` (`&simple=1`, `&bg=1`).
 - PR #57 (TypeScript 7): on hold until `@rollup/plugin-typescript` supports TS 7
   (12.3.0 does not). Check `npm view @rollup/plugin-typescript version`.
 
