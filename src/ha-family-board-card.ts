@@ -150,6 +150,7 @@ export interface FamilyBoardConfig extends LovelaceCardConfig {
   style?: StyleName; // ready-made look: classic (default), planner, blueprint, aurora, concrete, night, contrast, clear
   ha_theme?: string; // an installed Home Assistant theme for this card only
   show_search?: boolean; // a search button: show only events matching a text. default false
+  show_tasks?: boolean; // the people's todo lists on the board (chips, tasks view, counter). default true
   task_check?: boolean; // tasks get a box to check them off right on the board. default false
   show_overdue?: boolean; // "3 overdue" next to the title while tasks are overdue. default false
   meal_calendars?: string | string[]; // calendar.* with the meal plan (Mealie, a local one …): shown first, with 🍽
@@ -650,7 +651,11 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
       const calm = (Array.isArray(v) ? v : []).filter((x) => ["now", "day", "tasks"].includes(x));
       return ALL_VIEWS.filter((x) => (calm.length ? calm : ["now", "day"]).includes(x));
     }
-    const chosen = Array.isArray(v) ? ALL_VIEWS.filter((x) => v.includes(x)) : [];
+    const chosen = Array.isArray(v)
+      ? ALL_VIEWS.filter(
+          (x) => v.includes(x) && !(x === "tasks" && this._config?.show_tasks === false),
+        )
+      : [];
     if (chosen.length) return chosen;
     // asking for the now view as default is enough to switch it on
     return this._config?.view === "now" ? ["now", ...DEFAULT_VIEWS] : [...DEFAULT_VIEWS];
@@ -1267,6 +1272,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
     const shop = this._config?.shopping_list;
     if (typeof shop === "string" && shop.startsWith("todo.") && !out.includes(shop)) out.push(shop);
     for (const p of this._persons) {
+      if (this._config?.show_tasks === false) break; // to-dos switched off: not even asked for
       const lists = Array.isArray(p.tasks) ? p.tasks : p.tasks ? [p.tasks] : [];
       for (const e of lists) if (e && !out.includes(e)) out.push(e);
     }
@@ -1322,7 +1328,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
   private _tasksFor(idx: number, date: Date): BoardTask[] {
     if (this._isOff(idx)) return [];
     const person = this._persons[idx];
-    const lists = Array.isArray(person?.tasks) ? person.tasks : person?.tasks ? [person.tasks] : [];
+    const lists = this._personLists(idx);
     if (lists.length === 0) return [];
     const dayStart = startOfDay(date);
     const dayEnd = addDays(dayStart, 1);
@@ -3048,8 +3054,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
    */
   private _addTaskList(idx: number): string | undefined {
     if (!this._checkOn || this._locked || this._isOff(idx)) return undefined;
-    const p = this._persons[idx];
-    const lists = Array.isArray(p?.tasks) ? p.tasks : p?.tasks ? [p.tasks] : [];
+    const lists = this._personLists(idx);
     // TodoListEntityFeature.SET_DUE_DATE_ON_ITEM
     return lists.find(
       (e) => (Number(this.hass.states[e]?.attributes?.supported_features) & 16) !== 0,
@@ -3118,6 +3123,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
   /* ---- tasks view (views: tasks) ------------------------------------ */
   /** A person's todo lists. */
   private _personLists(idx: number): string[] {
+    if (this._config?.show_tasks === false) return [];
     const p = this._persons[idx];
     return Array.isArray(p?.tasks) ? p.tasks : p?.tasks ? [p.tasks] : [];
   }

@@ -193,6 +193,7 @@ persons:
 | `gap_min`       | number  | `60`    | Ab wie vielen Minuten eine Lücke zwischen zwei Terminen einer Person gemeldet wird (0 = aus) |
 | `show_focus`    | boolean | `false` | „Jetzt / als Nächstes"-Leiste pro Person über den Ansichten |
 | `show_search` | boolean | `false` | Suchknopf: zeigt nur Termine, deren Titel, Ort, Notizen oder Person den Text enthalten (im angezeigten Zeitraum) |
+| `show_tasks` | boolean | `true` | To-dos der Personen überhaupt anzeigen (Chips, Aufgaben-Ansicht, Zähler); `false` blendet sie aus, ohne die Listen zu entfernen |
 | `task_check` | boolean | `false` | Kästchen neben jeder Aufgabe hakt sie ab (mit Rückgängig); „＋ Aufgabe“ legt eine für den angezeigten Tag an |
 | `show_overdue` | boolean | `false` | „2 überfällig“ neben dem Titel, solange Aufgaben überfällig sind |
 | `lists` | Liste | – | `todo.*`-Listen nebeneinander unter Tages- und Zeitstrahlansicht; abhaken und ergänzen |

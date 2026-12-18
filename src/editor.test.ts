@@ -380,6 +380,68 @@ describe("look: style, palette and colours", () => {
     expect("ha_theme" in seen[seen.length - 1]).toBe(false);
   });
 
+  it("shows switches that are on by default as on, and keeps them out of the YAML", async () => {
+    const { el, settings } = await mountEditor({ show_tasks: false });
+    const data = (settings as unknown as { data: Record<string, unknown> }).data;
+    expect([
+      data.drag_drop,
+      data.show_now_line,
+      data.show_progress,
+      data.dim_past,
+      data.show_tasks,
+    ]).toEqual([true, true, true, true, false]);
+    const seen = changes(el);
+    settings.dispatchEvent(
+      new CustomEvent("value-changed", {
+        detail: { value: { ...data, show_tasks: true, drag_drop: false } },
+      }),
+    );
+    const last = seen[seen.length - 1];
+    expect("show_tasks" in last).toBe(false); // back on = back to the default
+    expect(last.drag_drop).toBe(false);
+    expect("show_now_line" in last).toBe(false);
+  });
+
+  it("groups to-dos, lists and meals, with the to-do switch first", async () => {
+    const { el, settings } = await mountEditor({
+      persons: [{ name: "Anna", calendar: "calendar.anna", tasks: "todo.anna" }],
+    });
+    const group = (settings.schema as Schema[]).find(
+      (g) => g.title === "✅ To-dos, Listen & Essen",
+    )!;
+    expect(group.schema!.map((f) => f.name)).toEqual([
+      "show_tasks",
+      "task_check",
+      "show_overdue",
+      "lists",
+      "meal_calendars",
+    ]);
+    (el as Ed).setConfig({
+      type: "custom:family-board-card",
+      persons: [{ name: "Anna", calendar: "calendar.anna", tasks: "todo.anna" }],
+      show_tasks: false,
+    });
+    await (el as Ed).updateComplete;
+    const off = (settings.schema as Schema[]).find((g) => g.title === "✅ To-dos, Listen & Essen")!;
+    expect(off.schema!.map((f) => f.name)).toEqual(["show_tasks", "lists", "meal_calendars"]);
+  });
+
+  it("offers every card, person and calendar option somewhere in the visual editor", async () => {
+    // the sources as text (Vite's ?raw), to compare the option lists with the editor
+    const src = (await import("./ha-family-board-card.ts?raw")).default;
+    const ed = (await import("./editor.ts?raw")).default;
+    const block = (start: string) => {
+      const i = src.indexOf(start);
+      return src.slice(i, src.indexOf("\n}\n", i));
+    };
+    const keys = (text: string) => [...text.matchAll(/^\s{2,6}([a-z_]+)\??:/gm)].map((m) => m[1]);
+    const card = keys(block("export interface FamilyBoardConfig"));
+    const person = keys(block("interface PersonConfig"));
+    const missing = [...card, ...person].filter((k) => !new RegExp(`["\\.]${k}["\\s:,)]`).test(ed));
+    // persons and calendars have their own editors; everything else must be reachable without YAML
+    expect(missing.filter((k) => !["persons", "type"].includes(k))).toEqual([]);
+  });
+
   it("writes the background picture with its dimming, and removes both together", async () => {
     const { el, root } = await mountEditor();
     const seen = changes(el);

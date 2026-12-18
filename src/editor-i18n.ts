@@ -194,6 +194,10 @@ const EN: Dict = {
   g_views: "🗓️ Views",
   g_layout: "📐 Layout & size",
   g_filters: "🧹 Filters & clean-up",
+  g_tasks: "✅ To-dos, lists & meals",
+  l_show_tasks: "To-dos on the board",
+  h_show_tasks:
+    "Shows the people’s task lists (set per person under People → Task lists) as chips, in the tasks view and the counter",
   g_looks: "🎨 Appearance (fine-tuning)",
   g_kiosk: "🖥️ Kiosk & extras",
 
@@ -471,6 +475,10 @@ const DE: Dict = {
   g_views: "🗓️ Ansichten",
   g_layout: "📐 Layout & Größe",
   g_filters: "🧹 Filter & Aufräumen",
+  g_tasks: "✅ To-dos, Listen & Essen",
+  l_show_tasks: "To-dos im Board anzeigen",
+  h_show_tasks:
+    "Zeigt die Aufgabenlisten der Personen (pro Person unter Personen → Aufgabenlisten) als Chips, in der Aufgaben-Ansicht und im Zähler",
   g_looks: "🎨 Aussehen (Feintuning)",
   g_kiosk: "🖥️ Kiosk & Extras",
 
@@ -753,6 +761,10 @@ const NL: Dict = {
   g_views: "🗓 Weergaves",
   g_layout: "📐 Indeling & grootte",
   g_filters: "🧹 Filters & opruimen",
+  g_tasks: "✅ Taken, lijsten & maaltijden",
+  l_show_tasks: "Taken op het bord",
+  h_show_tasks:
+    "Toont de takenlijsten van de personen (per persoon onder Personen → Takenlijsten) als chips, in de takenweergave en de teller",
   g_looks: "🎨 Uiterlijk (finetuning)",
   g_kiosk: "🖥 Kiosk & extra's",
 
@@ -1044,6 +1056,10 @@ const FR: Dict = {
   g_views: "🗓 Vues",
   g_layout: "📐 Disposition et taille",
   g_filters: "🧹 Filtres et nettoyage",
+  g_tasks: "✅ Tâches, listes & repas",
+  l_show_tasks: "Tâches sur le tableau",
+  h_show_tasks:
+    "Affiche les listes de tâches des personnes (par personne sous Personnes → Listes de tâches) en puces, dans la vue tâches et le compteur",
   g_looks: "🎨 Apparence (réglages fins)",
   g_kiosk: "🖥 Kiosque et extras",
 
@@ -1332,6 +1348,10 @@ const ES: Dict = {
   g_views: "🗓 Vistas",
   g_layout: "📐 Diseño y tamaño",
   g_filters: "🧹 Filtros y limpieza",
+  g_tasks: "✅ Tareas, listas y comidas",
+  l_show_tasks: "Tareas en el panel",
+  h_show_tasks:
+    "Muestra las listas de tareas de las personas (por persona en Personas → Listas de tareas) como etiquetas, en la vista de tareas y el contador",
   g_looks: "🎨 Apariencia (ajustes finos)",
   g_kiosk: "🖥 Quiosco y extras",
 
