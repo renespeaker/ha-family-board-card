@@ -26,6 +26,13 @@ import {
   dragTimes,
   DAY_MS,
   BoardEvent,
+  parseQuickAdd,
+  ingredientLines,
+  parseAiEvents,
+  presentInWeek,
+  presentState,
+  mealieRecipeId,
+  mealieIngredients,
 } from "./events";
 
 // A Monday at local midnight for deterministic week math.
@@ -480,6 +487,10 @@ describe("buildRrule", () => {
   });
   it("repeats without end when no last day is given", () => {
     expect(buildRrule("WEEKLY", "", false)).toBe("FREQ=WEEKLY");
+    expect(buildRrule("BIWEEKLY", "", false)).toBe("FREQ=WEEKLY;INTERVAL=2");
+    expect(buildRrule("BIWEEKLY", "2030-05-01", true)).toBe(
+      "FREQ=WEEKLY;INTERVAL=2;UNTIL=20300501",
+    );
   });
   it("ends an all-day series on a plain date", () => {
     expect(buildRrule("YEARLY", "2030-05-01", true)).toBe("FREQ=YEARLY;UNTIL=20300501");
@@ -776,5 +787,244 @@ describe("afterPrefix / claimsFor", () => {
     expect(afterAnyPrefix("B: Sport", flags)).toBeNull();
     expect(afterAnyPrefix("Rita kommt", "R")).toBeNull();
     expect(afterAnyPrefix("anything", undefined)).toBeNull();
+  });
+});
+
+describe("parseQuickAdd", () => {
+  const names = ["Zoé", "Lina", "Ben", "Mia"];
+  const fri = new Date(2026, 8, 11, 10, 20); // Friday
+  const day = (d: Date | undefined) =>
+    d
+      ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
+      : "";
+  const q = (t: string) => {
+    const r = parseQuickAdd(t, names, fri);
+    return { ...r, date: day(r.date) };
+  };
+
+  it("reads person, weekday and time", () => {
+    expect(q("Ben Fußball Samstag 11 Uhr")).toEqual({
+      person: 2,
+      title: "Fußball",
+      date: "2026-09-12",
+      startMin: 660,
+      repeat: "",
+    });
+  });
+
+  it("knows heute, morgen and übermorgen, and today/tomorrow", () => {
+    expect(q("Zahnarzt heute 9:15").date).toBe("2026-09-11");
+    expect(q("Mia Schwimmen morgen 17:30")).toMatchObject({
+      person: 3,
+      date: "2026-09-12",
+      startMin: 1050,
+    });
+    expect(q("Oma übermorgen").date).toBe("2026-09-13");
+    expect(q("dentist tomorrow at 3pm")).toMatchObject({
+      title: "Dentist",
+      date: "2026-09-12",
+      startMin: 900,
+    });
+  });
+
+  it("takes the weekday from today on, and next week for 'nächsten'", () => {
+    expect(q("Markt Freitag").date).toBe("2026-09-11");
+    expect(q("Markt nächsten Freitag").date).toBe("2026-09-18");
+    expect(q("Elternabend Montag 19:30").date).toBe("2026-09-14");
+  });
+
+  it("reads dates, rolling a past one into next year", () => {
+    expect(q("Zoé Zahnarzt 8.1. 9:15")).toMatchObject({
+      person: 0,
+      date: "2027-01-08",
+      startMin: 555,
+    });
+    expect(q("Fest 24.12.2026").date).toBe("2026-12-24");
+    expect(q("Fest 2026-10-03").date).toBe("2026-10-03");
+    expect(q("Quatsch 31.2.").date).toBe("");
+  });
+
+  it("reads repeats", () => {
+    expect(q("Mia Schwimmen jeden Dienstag 17:30")).toMatchObject({
+      title: "Schwimmen",
+      repeat: "WEEKLY",
+      date: "2026-09-15",
+    });
+    expect(q("Müll alle 2 Wochen Freitag")).toMatchObject({ title: "Müll", repeat: "BIWEEKLY" });
+    expect(q("bins every other week")).toMatchObject({ title: "Bins", repeat: "BIWEEKLY" });
+    expect(q("Ben Training dienstags 18 Uhr")).toMatchObject({
+      repeat: "WEEKLY",
+      date: "2026-09-15",
+    });
+    expect(q("Tabletten täglich 8 Uhr").repeat).toBe("DAILY");
+  });
+
+  it("keeps a second name in the title", () => {
+    expect(q("Lina und Zoé Kino morgen 20 Uhr")).toMatchObject({ person: 1, title: "Zoé Kino" });
+  });
+
+  it("does not take ordinary words for weekdays or times", () => {
+    // "do" (Thursday) and "so" are German words; a bare number is no time
+    expect(q("So ein Tag")).toMatchObject({ title: "So ein Tag", date: "" });
+    expect(q("3 Kuchen backen").title).toBe("3 Kuchen backen");
+    expect(q("3 Kuchen backen").startMin).toBeUndefined();
+    expect(q("Arzt am Do 10 Uhr")).toMatchObject({
+      title: "Arzt",
+      date: "2026-09-17",
+      startMin: 600,
+    });
+  });
+
+  it("is all-day without a time, and has no date without a day", () => {
+    expect(q("Ben Ausflug Samstag").date).toBe("2026-09-12");
+    expect(q("Ben Ausflug Samstag").startMin).toBeUndefined();
+    expect(q("Ben irgendwas")).toMatchObject({ person: 2, title: "Irgendwas", date: "" });
+  });
+});
+
+describe("ingredientLines", () => {
+  it("takes bullet lines", () => {
+    expect(ingredientLines("Lecker!\n- 500 g Linsen\n• 2 Karotten\n* Würstchen")).toEqual([
+      "500 g Linsen",
+      "2 Karotten",
+      "Würstchen",
+    ]);
+  });
+  it("takes the lines below a heading up to an empty line", () => {
+    expect(ingredientLines("Zutaten:\nMehl\nEier\n\nAlles verrühren.")).toEqual(["Mehl", "Eier"]);
+    expect(ingredientLines("Ingredients\n1. flour\n2. milk")).toEqual(["flour", "milk"]);
+  });
+  it("gives nothing for plain prose or no description", () => {
+    expect(ingredientLines("Ein herzhafter Eintopf für kalte Tage.")).toEqual([]);
+    expect(ingredientLines(undefined)).toEqual([]);
+  });
+});
+
+describe("parseAiEvents", () => {
+  const show = (t: unknown) =>
+    parseAiEvents(t).map(
+      (e) =>
+        `${e.date.getFullYear()}-${e.date.getMonth() + 1}-${e.date.getDate()} ${e.startMin ?? "-"}-${e.endMin ?? "-"} ${e.title}${e.person ? ` (${e.person})` : ""}`,
+    );
+
+  it("reads a JSON array, even wrapped in prose and a code fence", () => {
+    const answer =
+      'Here you go:\n```json\n[{"title":"Wandertag","date":"2027-01-14","person":"Mia"},' +
+      '{"title":"Basar","date":"2026-12-18","start":"16:00"}]\n```';
+    expect(show(answer)).toEqual(["2026-12-18 960-- Basar", "2027-1-14 --- Wandertag (Mia)"]);
+  });
+
+  it("takes an object with an events list, also already parsed", () => {
+    expect(
+      show({
+        events: [{ title: "Elternsprechtag", date: "2027-01-22", start: "14:00", end: "18:00" }],
+      }),
+    ).toEqual(["2027-1-22 840-1080 Elternsprechtag"]);
+    expect(show('{"events":[{"summary":"Fest","date":"2027-06-01"}]}')).toEqual([
+      "2027-6-1 --- Fest",
+    ]);
+  });
+
+  it("drops what is not a real event and ignores a bad end", () => {
+    expect(
+      show([
+        { title: "", date: "2027-01-01" },
+        { title: "Kein Datum" },
+        { title: "Quatsch", date: "2027-02-31" },
+        { title: "Ende vor Anfang", date: "2027-03-01", start: "10:00", end: "09:00" },
+        "text",
+      ]),
+    ).toEqual(["2027-3-1 600-- Ende vor Anfang"]);
+  });
+
+  it("gives nothing for an answer without JSON", () => {
+    expect(parseAiEvents("I could not find any dates.")).toEqual([]);
+    expect(parseAiEvents(undefined)).toEqual([]);
+  });
+});
+
+describe("presentInWeek", () => {
+  const mon = (d: string) => new Date(`${d}T00:00:00`);
+  it("alternates every second week from the given one", () => {
+    expect(presentInWeek("2026-09-07", 2, mon("2026-09-07"))).toBe(true);
+    expect(presentInWeek("2026-09-07", 2, mon("2026-09-14"))).toBe(false);
+    expect(presentInWeek("2026-09-07", 2, mon("2026-09-21"))).toBe(true);
+    expect(presentInWeek("2026-09-07", 2, mon("2026-08-31"))).toBe(false); // before the anchor too
+  });
+  it("takes any day of the anchor week, and keeps counting over DST and the new year", () => {
+    expect(presentInWeek("2026-09-10", 2, mon("2026-09-07"))).toBe(true);
+    expect(presentInWeek("2026-09-07", 2, mon("2026-11-02"))).toBe(true); // after the clocks change
+    expect(presentInWeek("2026-09-07", 2, mon("2026-10-26"))).toBe(false);
+    expect(presentInWeek("2026-12-28", 2, mon("2027-01-11"))).toBe(true); // ISO week 53 would break parity
+  });
+  it("works with a Sunday week start and other rhythms", () => {
+    expect(presentInWeek("2026-09-07", 2, mon("2026-09-06"))).toBe(true);
+    expect(presentInWeek("2026-09-07", 3, mon("2026-09-28"))).toBe(true);
+    expect(presentInWeek("2026-09-07", 3, mon("2026-09-21"))).toBe(false);
+  });
+  it("stays visible when the setting makes no sense", () => {
+    expect(presentInWeek("bald", 2, mon("2026-09-14"))).toBe(true);
+    expect(presentInWeek("2026-09-07", 0, mon("2026-09-14"))).toBe(true);
+  });
+});
+
+describe("presentState", () => {
+  it("knows the usual 'here' states", () => {
+    for (const s of ["on", "home", "true", "yes", "1", "2"]) expect(presentState(s)).toBe(true);
+    for (const s of ["off", "not_home", "false", "0", "away"]) expect(presentState(s)).toBe(false);
+  });
+  it("uses the wanted states when given", () => {
+    expect(presentState("Papa", ["Mama", "Papa"])).toBe(true);
+    expect(presentState("Mama", "papa")).toBe(false);
+  });
+  it("keeps the person visible while the entity is unknown", () => {
+    expect(presentState(undefined)).toBe(true);
+    expect(presentState("unavailable")).toBe(true);
+  });
+});
+
+describe("Mealie answers", () => {
+  const plan = {
+    mealplan: [
+      {
+        mealplan_date: "2026-12-16",
+        entry_type: "dinner",
+        recipe: { recipe_id: "r1", name: "Linsensuppe" },
+      },
+      {
+        mealplan_date: "2026-12-16",
+        entry_type: "lunch",
+        recipe: { recipe_id: "r2", name: "Pfannkuchen" },
+      },
+      {
+        mealplan_date: "2026-12-17",
+        entry_type: "dinner",
+        recipe: { recipe_id: "r3", name: "Pizza" },
+      },
+      { mealplan_date: "2026-12-18", entry_type: "dinner", title: "Reste", recipe: null },
+    ],
+  };
+  it("finds the recipe of the meal by day and name", () => {
+    expect(mealieRecipeId(plan, "2026-12-16", "Linsensuppe")).toBe("r1");
+    expect(mealieRecipeId(plan, "2026-12-16", "pfannkuchen")).toBe("r2");
+    expect(mealieRecipeId(plan, "2026-12-17", "Something else")).toBe("r3"); // the only one that day
+    expect(mealieRecipeId(plan, "2026-12-16", "Something else")).toBeUndefined(); // two, none fits
+    expect(mealieRecipeId(plan, "2026-12-18", "Reste")).toBeUndefined(); // a note, no recipe
+    expect(mealieRecipeId(undefined, "2026-12-16", "x")).toBeUndefined();
+  });
+  it("turns ingredients into shopping-list lines", () => {
+    const recipe = {
+      recipe: {
+        ingredients: [
+          { food: { name: "Linsen" }, display: "500 g Linsen", note: "" },
+          { food: null, display: "2 Karotten", note: "" },
+          { food: null, display: null, original_text: "1 Prise Salz", note: "" },
+          { food: { name: "linsen" }, display: "100 g Linsen", note: "" },
+          { food: null, display: "", note: "" },
+        ],
+      },
+    };
+    expect(mealieIngredients(recipe)).toEqual(["Linsen", "2 Karotten", "1 Prise Salz"]);
+    expect(mealieIngredients({})).toEqual([]);
   });
 });

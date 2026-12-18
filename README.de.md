@@ -57,13 +57,28 @@ Ein Familienkalender bzw. „Wer ist wann wo"-Board für [Home Assistant](https:
 - **Wochenansicht** – Wochentage als Zeilen, Personen als Spalten, kompakte Termin-Chips.
 - **Monatsansicht** – klassisches Monats-Grid mit farbigen Terminen pro Person; Klick auf einen Tag springt in die Tagesansicht.
 - **Agenda-/Listenansicht** – chronologische Terminliste, nach Tagen gruppiert; ideal fürs Handy.
-- **Fällige Aufgaben** – optional zeigt das Board offene `todo.*`-Aufgaben, die heute fällig oder überfällig sind, als Chips in der Ganztagszeile und in der Agenda. Funktioniert mit jeder To-do-Integration (Apple Erinnerungen, Todoist, Google Tasks, Bring!, lokale Listen) und **braucht keine weitere Karte**; wer keine Listen zuordnet, merkt nichts davon. Abgehakt wird weiterhin dort, wo die Aufgabe herkommt.
+- **Fällige Aufgaben** – optional zeigt das Board offene `todo.*`-Aufgaben, die heute fällig oder überfällig sind, als Chips in der Ganztagszeile und in der Agenda. Funktioniert mit jeder To-do-Integration (Apple Erinnerungen, Todoist, Google Tasks, Bring!, lokale Listen) und **braucht keine weitere Karte**; wer keine Listen zuordnet, merkt nichts davon.
+- **Aufgaben im Board** – mit `task_check: true` bekommt jede Aufgabe ein Kästchen: ein Tipp hakt sie in ihrer Liste ab, „Rückgängig“ holt sie zurück. Ein Feld „＋ Aufgabe“ unter jeder Person legt eine Aufgabe für den angezeigten Tag an (in der ersten ihrer Listen, die Fälligkeitsdaten kennt). `show_overdue: true` zeigt „2 überfällig“ neben dem Titel, bis alles erledigt ist. Mit `auto_icons` bekommen auch Aufgaben ihr Symbol – 🦷, 🎒, 🧸 –, so finden Kinder, die noch nicht lesen, ihre Sachen.
+- **Ansicht „Aufgaben“** – `tasks` in `views` aufnehmen gibt den Aufgaben eine eigene Seite: eine Spalte pro Person mit allen offenen Aufgaben, gruppiert nach überfällig, heute, demnächst und ohne Datum. Abhaken mit Rückgängig, unten in jeder Spalte eine Aufgabe anlegen; die `lists` stehen darunter.
+- **Listen nebeneinander** – `lists: [todo.einkauf, todo.haushalt]` stellt beliebige Todo-Listen (Bring!, lokal, Todoist …) unter der Tagesansicht nebeneinander: abhaken mit Rückgängig, neuen Eintrag direkt dort anlegen.
+- **Essensplan** – `meal_calendars` nimmt den Kalender eures Essensplans (die Essensplan-Kalender von Mealie oder einen lokalen Kalender). Das Essen des Tages steht vorne mit 🍽; ein Tipp zeigt Beschreibung und Zutaten – Aufzählungszeilen oder die Zeilen unter „Zutaten:“. Mit `shopping_list: todo.einkauf` setzt ein Tipp die fehlenden Zutaten auf die Liste; was schon draufsteht, wird übersprungen. Mit der Mealie-Integration holt `mealie_entry` die Zutaten aus dem Rezept des Essens, wenn in der Notiz keine stehen.
+- **Termin per Satz** – `quick_add: true` bringt einen ＋-Knopf: „Ben Fußball Samstag 11 Uhr“, „Mia Schwimmen jeden Dienstag 17:30“ oder „Zahnarzt Zoé 8.1. 9:15“ tippen (Deutsch oder Englisch), und der gewohnte Dialog für neue Termine öffnet sich fertig ausgefüllt – Person, Tag, Uhrzeit, Wiederholung und Titel – zum Prüfen und Speichern. Läuft komplett in der Karte, ohne KI, ohne Cloud.
+- **Termine aus einem Brief** – `ai_import: ai_task.…` (oder `true` für die Standard-Entität von AI Task) bringt einen 📄-Knopf: Elternbrief oder Mail einfügen, die KI von Home Assistant (AI Task) findet die Termine, und du hakst an, ordnest Personen zu und speicherst. Nichts wird gespeichert, bevor du es geprüft hast. Administratoren können auch ein Foto vom Brief machen; es wird für die KI in den Medienordner geladen und gleich danach wieder gelöscht. Braucht eine AI-Task-Entität in Home Assistant; Text und Foto gehen an den KI-Dienst, den du dort eingerichtet hast.
+- **Einfacher Modus** – `simple: true` ist ein Schalter für das Tablet bei den Großeltern oder im Kinderzimmer: große Schrift und große Tippflächen, nur die Ansichten Jetzt, Tag und Aufgaben, niemand bearbeitet – schauen und abhaken, mehr nicht. Symbole für Termine und Aufgaben und die Kästchen zum Abhaken kommen von selbst (abschalten mit `auto_icons: false` / `task_check: false`).
+- **Nur wer da ist** – die Spalte einer Person klappt weg, solange sie nicht da ist: `present_entity` folgt einer beliebigen Entität (ein `input_boolean` „Mia ist bei uns“, eine `person`, ein `input_select` mit `present_state: [Papa]`), und `present_from` + `present_every` folgen einem Wochenrhythmus für das Wechselmodell oder Wochenpendler (`present_from: 2027-01-04`, `present_every: 2` = ab dieser Woche jede zweite Woche, so wie das Board sie zeigt). Ein Tipp auf den Kopf holt die Spalte trotzdem zurück.
+- **QR-Code im Termin** – mit `event_qr: true` zeigt der Termin-Dialog einen QR-Code: mit dem Handy gescannt landet der Termin im eigenen Kalender des Handys, oder der Weg zum Ort öffnet sich.
+- **Eigenes Hintergrundbild** – `background_image` legt ein Bild hinter das Board (`/local/…` oder ein Bild aus dem Medienordner, `media-source://…`); `background_dim` (Standard 70 %) legt die Kartenfarbe darüber, damit die Schrift lesbar bleibt.
+- **Sperre** – `lock: true`: Benutzer ohne Administratorrechte können schauen und abhaken, aber keine Termine anlegen, verschieben, ändern oder löschen und keine Aufgaben anlegen. Gedacht für das Tablet im Flur; Listen und Pinnwand bleiben offen.
+- **Morgen-Übersicht** – eine Automationsvorlage schickt jeder Person morgens eine Push-Nachricht: heutige Termine, fällige Aufgaben, Wetter und Abendessen, mit einem Knopf, der die erste Aufgabe abhakt (siehe „Handy und Wandtablet“).
 - **Schlanker Kopfbereich** – `slim_header` schiebt die Wochentage auf die Navigationszeile und stellt den Avatar neben den Namen: rund 40 px weniger Kopf, mehr Platz für den Tag.
 - **Startet auch an einem anderen Tag** – `day_offset` verschiebt Tages- und Zeitstrahl-Ansicht um N Tage (`1` = morgen). Gedacht für Anzeigen, die den kommenden Tag zeigen sollen – etwa ein E-Paper-Display im Flur.
 - **Tages-Check** – optionale Warn-Chips über Tages- und Zeitstrahl-Ansicht: eine Person doppelt verplant, eine unbetreute Lücke zwischen zwei Terminen (Abholung!) oder alle gleichzeitig unterwegs („niemand zuhause"). Bereits vergangene Fenster verschwinden von selbst.
 - **Handy und Wandtablet** – das Board arbeitet mit der Home-Assistant-App zusammen:
   - **Pinnwand** – `pinboard: todo.pinnwand` zeigt eine Todo-Liste als Notizzettel an der Wand. Jeder ergänzt vom Handy, per Sprache oder direkt an der Wand; ein Tipp auf ✓ hakt ab.
   - **Nachrichten ans Handy** – bekommt eine Person ihr Handy (`notify`, oder `auto`, dann über die Person gefunden), erscheint ein 📣-Knopf: „🍽️ Essen ist fertig“, „📞 Ruf bitte an“ oder eigene `ping_topics`. „Wann kommst du?“ kommt mit Antwort-Knöpfen und Textfeld.
+  - **Nicht stören** – `dnd_entity` pro Person nimmt den „Nicht stören“-Sensor (Android) oder Fokus-Sensor (iOS) der Home-Assistant-App: 🔕 erscheint im Board, das 📣-Menü weist darauf hin, und Nachrichten kommen still an. Ein Thema mit `!` vorne (z. B. `"! 🆘 Bitte sofort anrufen"`) geht als kritische Benachrichtigung raus und klingelt trotzdem. **Das ersetzt keinen Notruf** – Benachrichtigungen können zu spät oder gar nicht ankommen.
+  - **Haptik** – in der Home-Assistant-App vibriert es kurz beim Abhaken, Speichern und Senden.
+  - **Akku der Kinderhandys** – den Akku-Sensor der Home-Assistant-App bei `badges` eintragen (z. B. `sensor.mias_handy_battery_level`), dann steht er als Chip unter der Person.
   - **Wand-Nachrichten** – `message_entity: input_text.…` zeigt „Ben: Bin um 18:30 da, Stau“ groß an der Wand, auch auf dem Bildschirmschoner. Antworten vom Handy landen dort über die mitgelieferte Automations-Vorlage; jeder kann auch direkt aus der App in den Helfer schreiben.
   - **Wo alle wirklich waren** – `show_presence: true` ergänzt „seit 17:10“ im Status, und der Zeitstrahl zeigt unter dem Plan, wo jemand heute wirklich war: zuhause, unterwegs, Schule, Büro.
   - **Ankunftszeit** – `eta` pro Person (ein Fahrzeit-Sensor) zeigt „in 12 Min. zuhause“, solange jemand unterwegs ist.
@@ -77,14 +92,14 @@ Ein Familienkalender bzw. „Wer ist wann wo"-Board für [Home Assistant](https:
 - **Barrierearm** – komplett per Tastatur bedienbar (Pfeiltasten in den Tab-Leisten, der Fokus springt in den Dialog und bleibt dort bis Esc), Screenreader lesen Termine mit Titel, Uhrzeit und Person vor. In jeder Ansicht mit axe-core geprüft.
 - **Auto-Symbole** – optional bekommt jeder Termin per Stichwort ein passendes Emoji (Arzt → 🩺, Sport → 🏃, Geburtstag → 🎂, Schule → 🎒 …); eigene Regeln möglich. Titel, die schon ein Emoji haben, bleiben unberührt.
 - **Zeitstrahl-Ansicht** – Personen als Zeilen links, die Zeit läuft horizontal: Termine als Balken auf einem Zeitstrahl (Gantt-Stil); überlappende Termine stapeln sich in Unterzeilen.
-- **Ansichten wählbar** – im Editor festlegen, welche Umschalter (Jetzt/Tag/Zeitstrahl/Woche/Monat/Agenda) erscheinen.
+- **Ansichten wählbar** – im Editor festlegen, welche Umschalter (Jetzt/Tag/Zeitstrahl/Woche/Monat/Agenda/Aufgaben) erscheinen.
 - **Wochen-Navigation** – vor/zurück blättern, ein Klick auf den Datumsbereich springt zurück zu „heute". Mit `swipe: true` blättert auf Touchscreens auch Wischen: einen Tag in Tagesansicht und Zeitstrahl, eine Woche in Woche und Agenda, einen Monat in der Monatsansicht. Wo das Board selbst seitlich scrollt (ein breiter Zeitstrahl auf dem Handy), gewinnt das Scrollen.
 - **Theme-aware** – übernimmt Farben und Schrift des aktiven Dashboard-Themes (nutzt durchgehend HA-CSS-Variablen).
 - **Suche** – `show_search: true` bringt einen 🔍-Knopf: Ein Wort eintippen, und das Board zeigt nur Termine, die es enthalten – im Titel, Ort, in den Notizen oder im Namen der Person, ohne Rücksicht auf Groß-/Kleinschreibung und Akzente; mehrere Wörter müssen alle passen. Statuszeile und Warnungen treten beim Suchen zurück, Erinnerungen laufen weiter, private Termine werden nie gefunden.
 - **Fertige Designs** – `style: planner | blueprint | aurora | concrete | night | contrast | clear` macht aus dem Board ein komplettes Design: eine gezeichnete Szene dahinter (Notizbuchseite mit Punktraster, Architekten-Bauplan, Farbwolken hinter Milchglas, Beton mit Holz-Kopfzeile, Sternenhimmel), eigene Farben, Schrift und Termin-Karten. `clear` („Klar“) ist ein ruhiges System-Design – grauer Grund, eingesetzte Flächen, durchscheinende Kopfzeile und Segment-Schalter für die Ansichten – in Hell und Dunkel nach dem Modus von Home Assistant. Es werden keine Fotos geladen – alles ist in wenigen Kilobyte gezeichnet. `palette` wählt die Personenfarben (`pastel`, `vivid`, `earth`, `colorblind`, `system`), `ha_theme` gibt der Karte ein beliebiges installiertes Home-Assistant-Theme (unabhängig vom Dashboard), `accent_color`, `now_color` und `background_color` setzen einzelne Farben; Text bleibt auf jedem Hintergrund lesbar. Alles lässt sich im Editor über Kacheln auswählen.
 - **Konfigurierbar** – Zeitraster 15/30/60 min, Tagesfenster, Wochenende ein/aus, Einfärben nach Person oder Ort, Auto-Aktualisierung.
 - **Drag & Drop** – in der Tagesansicht Termine per Ziehen verschieben (Uhrzeit) und am unteren Rand die Dauer ändern; rastet aufs Zeitraster und schreibt direkt in den Kalender zurück – **nur** bei schreibbaren Kalendern, Einzeltermine (keine Serien).
-- **Termine verwalten** – anlegen/bearbeiten/löschen direkt in der Karte, **aber nur** bei Kalendern, die das unterstützen (Local Calendar, CalDAV …). Schreibgeschützte Kalender (z. B. ICS-Abos) werden automatisch erkannt und nur angezeigt. Neue Termine lassen sich wiederholen (**jeden Tag, jede Woche, jeden Monat oder jedes Jahr**, optional bis zu einem Datum) – „jeden Dienstag Fußball" ist ein einziger Eintrag. Wiederkehrende Termine: beim Bearbeiten Wahl **„nur dieser / dieser und folgende"**.
+- **Termine verwalten** – anlegen/bearbeiten/löschen direkt in der Karte, **aber nur** bei Kalendern, die das unterstützen (Local Calendar, CalDAV …). Schreibgeschützte Kalender (z. B. ICS-Abos) werden automatisch erkannt und nur angezeigt. Neue Termine lassen sich wiederholen (**jeden Tag, jede Woche, alle 2 Wochen, jeden Monat oder jedes Jahr**, optional bis zu einem Datum) – „jeden Dienstag Fußball" ist ein einziger Eintrag. Wiederkehrende Termine: beim Bearbeiten Wahl **„nur dieser / dieser und folgende"**.
 - **Mehrere Kalender pro Person** – z. B. Arbeit + privat in einer Spalte (im Editor auswählbar).
 - **Familien-Kalender** – Kalender, die allen gehören (Feiertage, Schulferien, Müllabfuhr), kommen in `family_calendars`. Ihre Termine erscheinen als Band über den Personen in Tag, Zeitstrahl und Jetzt-Ansicht, unter dem Wochentag in der Woche, in den Monatszellen und in der Agenda – und zählen nie als Doppelbuchung. Symbol und Farbe kommen aus der `calendars:`-Zuordnung (z. B. `mdi:trash-can`).
 - **Robuste Termin-Logik** – Ganztags-Events (Ende exklusiv), über Mitternacht laufende und mehrtägige Termine werden korrekt auf die Tage aufgeteilt; Zeitzonen werden berücksichtigt.
@@ -112,6 +127,8 @@ Ein Familienkalender bzw. „Wer ist wann wo"-Board für [Home Assistant](https:
 - **Personen beim Start ausgeblendet** – `hidden: true` pro Person; die Spalte startet eingeklappt und ein Klick auf den Kopf holt sie zurück.
 
 > Status: **v0.32 – vollständige Familien-Tagesplanung: 6 Ansichten, Schreibzugriff, Auto-Layout (Trim/Fit/Full-Height), Hintergrund-Bänder, Badges, Kiosk-Modus, mobil optimiert, Karte und Editor vollständig lokalisiert.**
+
+**Anleitungen:** [Kalender verbinden](docs/guide-calendars.de.md) · [Wandtablet einrichten](docs/guide-wall-tablet.de.md)
 
 ## Installation (HACS)
 
@@ -160,6 +177,9 @@ persons:
 |-----------------|---------|---------|--------------|
 | `persons`       | Liste   | –       | 1–10 Personen mit `name`, `person`, `calendar` (String **oder Liste**), optional `color`, `badges` (Entitäten als Chips), `hidden` (startet eingeklappt), `driver` (fährt: Fahrten werden ihr zugeordnet) `title_prefix` (nur Termine, deren Titel damit beginnt oder es in einem gemeinsamen Kürzel wie `R+B` nennt; mehrere mit `;` getrennt – siehe unten), `claim_prefix` (holt Termine mit diesem Titelanfang aus geteilten Kalendern, siehe unten), `notify` (das Handy: `mobile_app_…` oder `auto`) und `eta` (Fahrzeit-Sensor) |
 | `persons[].tasks` | String/Liste | – | `todo.*`-Liste(n) dieser Person; heute fällige und überfällige Aufgaben erscheinen als Chips (Tagesansicht + Agenda). Ohne Angabe fragt die Karte keine Liste ab |
+| `persons[].dnd_entity` | Entität | – | „Nicht stören“- / Fokus-Sensor des Handys: 🔕 im Board, Nachrichten kommen still an |
+| `persons[].present_entity` | Entität | – | Die Spalte klappt weg, solange diese Entität „nicht da“ meldet (`off`, `not_home`, `0` …); `present_state` nennt eigene „da“-Zustände |
+| `persons[].present_from` / `present_every` | Datum / Zahl | – / `2` | Wochenrhythmus: da in der Woche dieses Datums und dann alle N Wochen |
 | `hide_empty_persons` | boolean | `false` | Wochenansicht: Personen ohne Termine in der Woche ausblenden |
 | `week_dates` | boolean | `false` | Wochenansicht: Datum unter dem Wochentag zeigen (z. B. Mo / 26.11.) |
 | `show_alerts`   | boolean | `false` | Tages-Check über Tag/Zeitstrahl: Doppelbuchungen, Betreuungslücken und „niemand zuhause" als Chips |
@@ -168,18 +188,28 @@ persons:
 | `message_entity` | Entität | – | `input_text.*`, dessen Text („Name: Text“) groß an der Wand erscheint; siehe „Handy und Wandtablet“ unten |
 | `message_hours` | Zahl | `3` | Wie lange eine Wand-Nachricht sichtbar bleibt |
 | `show_presence` | boolean | `false` | „seit 17:10“ im Status und die Orte von heute als Streifen im Zeitstrahl |
-| `ping_topics` | Liste | Essen, Anrufen, Einkaufen, Wann kommst du? | Themen des 📣-Knopfs; ein `?` vorne bittet um Antwort |
+| `ping_topics` | Liste | Essen, Anrufen, Einkaufen, Wann kommst du? | Themen des 📣-Knopfs; ein `?` vorne bittet um Antwort, ein `!` vorne schickt eine kritische Benachrichtigung (kein Notruf-Ersatz) |
 | `ride_push` | Zahl | `0` | Minuten vor einer Fahrt, in denen der Fahrer eine Nachricht bekommt (braucht `driver` und `notify`) |
 | `gap_min`       | number  | `60`    | Ab wie vielen Minuten eine Lücke zwischen zwei Terminen einer Person gemeldet wird (0 = aus) |
 | `show_focus`    | boolean | `false` | „Jetzt / als Nächstes"-Leiste pro Person über den Ansichten |
 | `show_search` | boolean | `false` | Suchknopf: zeigt nur Termine, deren Titel, Ort, Notizen oder Person den Text enthalten (im angezeigten Zeitraum) |
+| `task_check` | boolean | `false` | Kästchen neben jeder Aufgabe hakt sie ab (mit Rückgängig); „＋ Aufgabe“ legt eine für den angezeigten Tag an |
+| `show_overdue` | boolean | `false` | „2 überfällig“ neben dem Titel, solange Aufgaben überfällig sind |
+| `lists` | Liste | – | `todo.*`-Listen nebeneinander unter Tages- und Zeitstrahlansicht; abhaken und ergänzen |
+| `meal_calendars` | String/Liste | – | Kalender mit dem Essensplan; steht vorne mit 🍽, ein Tipp zeigt Rezept und Zutaten |
+| `shopping_list` | Entität | – | `todo.*`-Liste, auf die fehlende Zutaten eines Essens kommen |
+| `mealie_entry` | String | – | Konfigurationseintrag der Mealie-Integration: Zutaten aus dem Rezept, wenn in der Notiz keine stehen |
+| `quick_add` | boolean | `false` | ＋-Knopf: neuer Termin aus einem Satz („Ben Fußball Samstag 11 Uhr“), zum Prüfen geöffnet |
+| `ai_import` | Entität/boolean | – | 📄-Knopf: Termine aus einem eingefügten Brief über AI Task von Home Assistant (`ai_task.*` oder `true`) |
+| `simple` | boolean | `false` | Große Schrift, nur Jetzt/Tag/Aufgaben, kein Bearbeiten; Symbole und Kästchen an |
+| `lock` | boolean | `false` | Nur Administratoren ändern Termine und legen Aufgaben an; abhaken können alle |
 | `drag_drop`     | boolean | `true`  | Termine in der Tagesansicht per Ziehen verschieben / in der Dauer ändern (nur schreibbare Einzeltermine) |
 | `auto_icons`    | boolean | `false` | Emoji je Termin nach Stichwort automatisch voranstellen |
 | `icon_patterns` | Liste   | –       | Eigene Symbol-Regeln, z. B. `["Oma => 👵"]` |
 | `auto_return`   | number  | `0`     | Kiosk: nach X Minuten ohne Berührung zurück zur Startansicht/heute (0 = aus) |
 | `title`          | string  | –       | Eigener Kartentitel (Default: lokalisiert „Familienplan") |
 | `view`          | string  | `day`   | Startansicht: `now`, `day`, `timeline`, `week`, `month` oder `agenda` |
-| `views`         | Liste   | alle außer `now` | Welche Ansichten im Umschalter erscheinen, z. B. `[now, day, agenda]` |
+| `views`         | Liste   | alle außer `now` und `tasks` | Welche Ansichten im Umschalter erscheinen, z. B. `[now, day, agenda, tasks]` |
 | `time_grid`     | number  | `30`    | Raster der Zeitleiste in Minuten |
 | `start_hour`    | number  | `6`     | Erste sichtbare Stunde |
 | `end_hour`      | number  | `22`    | Letzte sichtbare Stunde |
@@ -197,6 +227,8 @@ persons:
 | `style` | Text | `classic` | Fertiges Design: `classic` (dein HA-Theme), `planner`, `blueprint`, `aurora`, `concrete`, `night`, `contrast`, `clear` (Hell und Dunkel folgen Home Assistant) |
 | `palette` | Text | `default` | Personenfarben: `default`, `pastel`, `vivid`, `earth`, `colorblind`, `system` (der Stil `contrast` nimmt `colorblind`, `clear` nimmt `system`, wenn nichts gesetzt ist) |
 | `ha_theme` | Text | – | Ein installiertes Home-Assistant-Theme nur für diese Karte, z. B. `Catppuccin Mocha`; der Hell-/Dunkel-Teil folgt HA. Gilt für den Stil `classic`; `accent_color` & Co. haben Vorrang |
+| `background_image` / `background_dim` | String / Zahl | – / `70` | Bild hinter dem Board (`/local/…` oder `media-source://…`) und wie viel Kartenfarbe darüber liegt (%) |
+| `event_qr` | boolean | `false` | QR-Code im Termin-Dialog: Termin in den Kalender eines Handys übernehmen oder Weg zum Ort |
 | `accent_color` / `now_color` / `background_color` | Farbe | – | `#rrggbb` für Akzent, Jetzt-Linie und Kartenhintergrund; die Schrift wechselt zu hell oder dunkel, damit sie lesbar bleibt |
 | `map_url`       | string  | Google  | Vorlage für den Orts-Link, `{location}` wird eingesetzt, z. B. `https://maps.apple.com/?q={location}` |
 | `event_size`    | number  | –       | Schriftgröße der Termin-Titel in px (Editor-Slider, setzt `--fb-event-size`) |
@@ -337,6 +369,9 @@ Das Board spricht mit der Home-Assistant-App nur über Home Assistant – Benach
    [![Vorlage importieren](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Frenespeaker%2Fha-family-board-card%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Ffamily_board_messages.yaml)
 
    Home Assistant lässt nur Administratoren direkt auf Antworten aus Benachrichtigungen hören; die Automation läuft auf dem Server und schreibt sie in den Helfer – das Wandtablet kann ein normaler Benutzer bleiben.
+4. **Morgen-Übersicht:** eine Automation pro Person schickt zur gewählten Uhrzeit die heutigen Termine, fällige Aufgaben, Wetter und Abendessen, mit einem Knopf, der die erste Aufgabe abhakt. Braucht Home Assistant 2025.4 oder neuer und funktioniert auch ohne die Karte.
+
+   [![Blueprint importieren](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Frenespeaker%2Fha-family-board-card%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Ffamily_board_morning.yaml)
 
 ```yaml
 pinboard: todo.pinnwand

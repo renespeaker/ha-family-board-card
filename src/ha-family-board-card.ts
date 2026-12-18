@@ -27,6 +27,15 @@ import {
   RIDE_WORDS,
   type Driver,
   buildRrule,
+  parseQuickAdd,
+  parseAiEvents,
+  presentInWeek,
+  presentState,
+  type FoundEvent,
+  foldFlag,
+  ingredientLines,
+  mealieRecipeId,
+  mealieIngredients,
   RepeatFreq,
   liveToApiEvent,
   afterAnyPrefix,
@@ -49,19 +58,21 @@ import {
   notifyService,
   parseMessage,
   parseTopic,
+  dndActive,
   pingCall,
   presenceSpans,
   rideCall,
   type PingTopic,
   type PresenceSpan,
 } from "./companion";
+import { eventVCal, qrPath } from "./qr";
 
 /* ------------------------------------------------------------------ */
 /*  Types                                                              */
 /* ------------------------------------------------------------------ */
-type ViewName = "now" | "day" | "week" | "month" | "agenda" | "timeline";
+type ViewName = "now" | "day" | "week" | "month" | "agenda" | "timeline" | "tasks";
 /** Canonical toggle order. */
-const ALL_VIEWS: ViewName[] = ["now", "day", "timeline", "week", "month", "agenda"];
+const ALL_VIEWS: ViewName[] = ["now", "day", "timeline", "week", "month", "agenda", "tasks"];
 /** Views shown when `views` is not configured. "now" is opt-in, so existing boards stay as they are. */
 const DEFAULT_VIEWS: ViewName[] = ["day", "timeline", "week", "month", "agenda"];
 /** The scroll areas `full_height` stretches, one per view. */
@@ -80,6 +91,11 @@ interface PersonConfig {
   driver?: boolean; // can drive: rides (pick-up, drop-off) get assigned to them
   notify?: string; // notify.mobile_app_* of this person's phone: pings and ride pushes
   eta?: string; // travel-time sensor (minutes to home): "home in 12 min" while away
+  dnd_entity?: string; // the phone's do-not-disturb / focus sensor: 🔕 on the board, pings arrive quietly
+  present_entity?: string; // column only while this entity says "here" (on, home, a number > 0 …)
+  present_state?: string | string[]; // the states of present_entity that mean "here"
+  present_from?: string; // "YYYY-MM-DD" of a week this person is here (alternating weeks)
+  present_every?: number; // … and then every N weeks (default 2)
 }
 
 export interface FamilyBoardConfig extends LovelaceCardConfig {
@@ -130,13 +146,26 @@ export interface FamilyBoardConfig extends LovelaceCardConfig {
   late_warning?: number; // warn N minutes before an event with a place when that person is still home
   drag_drop?: boolean; // drag to move / resize events in the day view. default true
   compact?: boolean; // denser spacing + smaller fonts in one switch
+  simple?: boolean; // one switch for grandparents and kids: big type, few views, look and tick off only
   style?: StyleName; // ready-made look: classic (default), planner, blueprint, aurora, concrete, night, contrast, clear
   ha_theme?: string; // an installed Home Assistant theme for this card only
   show_search?: boolean; // a search button: show only events matching a text. default false
+  task_check?: boolean; // tasks get a box to check them off right on the board. default false
+  show_overdue?: boolean; // "3 overdue" next to the title while tasks are overdue. default false
+  meal_calendars?: string | string[]; // calendar.* with the meal plan (Mealie, a local one …): shown first, with 🍽
+  shopping_list?: string;
+  mealie_entry?: string; // config entry id of the Mealie integration: ingredients come from the recipe // todo.* list that a meal's ingredients go into
+  ai_import?: boolean | string; // paste a letter, Home Assistant's AI Task finds the dates. true or an ai_task.* entity
+  quick_add?: boolean; // a "new event" field that reads "Ben football Saturday 11am". default false
+  lists?: string | string[]; // todo.* lists shown side by side below the day view (shopping, chores …)
+  lock?: boolean; // only admins may create, edit, move or delete; everyone can still check off. default false
   palette?: string; // person colours: default, pastel, vivid, earth, colorblind
   accent_color?: string; // highlight colour (selected tab, today); default: the theme's
   now_color?: string; // colour of the now line; default: the theme's error colour
   background_color?: string; // card background; text switches to dark or light to stay readable
+  background_image?: string; // own picture behind the board: /local/… or media-source://…
+  background_dim?: number; // % of the card colour laid over the picture so text stays readable. default 70
+  event_qr?: boolean; // a QR code in the event dialog: add it to your own phone, or the way there
   map_url?: string; // location link template, {location} is replaced (URL-encoded)
   show_progress?: boolean; // progress bar on running events. default true
   family_calendars?: string | string[]; // calendar.* for everyone (holidays, bin collection …), shown above the people
@@ -353,7 +382,10 @@ const FEAT_UPDATE = 4;
 
 /** Built-in keyword -> emoji map for auto_icons (DE + EN). First match wins. */
 const ICON_MAP: Array<[RegExp, string]> = [
-  [/zahnarzt|dentist|kieferortho/i, "🦷"],
+  [/zahnarzt|dentist|kieferortho|zähne|zaehne|teeth|zahnputz/i, "🦷"],
+  [/hausaufgab|homework/i, "📚"],
+  [/ranzen|schultasche|school ?bag/i, "🎒"],
+  [/aufräum|aufraeum|tidy/i, "🧸"],
   [/arzt|doctor|doktor|klinik|hospital|therapie|physio|impf/i, "🩺"],
   [/geburtstag|geb\.|birthday|jubiläum|jubilaeum|anniversary/i, "🎂"],
   [/schwimm|swim|hallenbad|baden/i, "🏊"],
@@ -491,6 +523,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
   @state() private _loadError = false;
   @state() private _loading = false;
   @state() private _fitPx = 0;
+  @state() private _shownP: number[] = []; // brought back by hand although away (present_*)
   @state() private _hiddenP: number[] = []; // temporarily hidden persons (header click) // measured px/min when fit_height is on (0 = not measured)
   @state() private _drag?: {
     raw: RawEvent;
@@ -577,6 +610,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
       this.style.removeProperty("--fb-col-min");
     }
     this.toggleAttribute("compact", config.compact === true);
+    this.toggleAttribute("simple", config.simple === true);
     const look = STYLES.includes(config.style as StyleName) ? config.style : "classic";
     if (look === "classic") this.removeAttribute("fbstyle");
     else this.setAttribute("fbstyle", look as string);
@@ -611,6 +645,11 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
   /** Views shown in the toggle (config order-independent, default all). */
   private get _enabledViews(): ViewName[] {
     const v = this._config?.views;
+    if (this._config?.simple === true) {
+      // simple mode keeps to the calm views; without a choice: now and today
+      const calm = (Array.isArray(v) ? v : []).filter((x) => ["now", "day", "tasks"].includes(x));
+      return ALL_VIEWS.filter((x) => (calm.length ? calm : ["now", "day"]).includes(x));
+    }
     const chosen = Array.isArray(v) ? ALL_VIEWS.filter((x) => v.includes(x)) : [];
     if (chosen.length) return chosen;
     // asking for the now view as default is enough to switch it on
@@ -897,6 +936,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
     if (this._weekOffset !== home.week) this._weekOffset = home.week;
     if (this._monthOffset !== 0) this._monthOffset = 0;
     if (this._hiddenP.length) this._hiddenP = [];
+    if (this._shownP.length) this._shownP = [];
     this._day = home.day;
   }
 
@@ -959,6 +999,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
       this._maybeFetchPresence();
       this._ridePush();
       this._maybeLoadSaver();
+      this._maybeLoadBackground();
     } else if (
       (changed.has("_view") || changed.has("_weekOffset") || changed.has("_monthOffset")) &&
       this.hass &&
@@ -1019,10 +1060,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
     const avail = board.clientHeight - chrome - 2;
     if (avail <= 0) return;
     const configuredPx =
-      Math.min(
-        HOUR_HEIGHT_MAX,
-        Math.max(HOUR_HEIGHT_MIN, this._config.hour_height ?? DEFAULT_HOUR_HEIGHT),
-      ) / 60;
+      Math.min(HOUR_HEIGHT_MAX, Math.max(HOUR_HEIGHT_MIN, this._hourHeight)) / 60;
     // shrink to fit, floored at the minimum readable height, capped at configured
     const px = Math.max(HOUR_HEIGHT_MIN / 60, Math.min(configuredPx, avail / span));
     if (Math.abs(px - this._fitPx) > 0.02) this._fitPx = px;
@@ -1212,11 +1250,22 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
     await this._maybeFetch();
   }
 
+  /** The lists of the `lists` option, only real todo entities. */
+  private _listEntities(): string[] {
+    const l = this._config?.lists;
+    return (Array.isArray(l) ? l : l ? [l] : []).filter(
+      (e) => typeof e === "string" && e.startsWith("todo."),
+    );
+  }
+
   /** Every `todo.*` list assigned to a person, deduplicated. */
   private _taskEntities(): string[] {
     const out: string[] = [];
     const pin = this._config?.pinboard;
     if (typeof pin === "string" && pin.startsWith("todo.")) out.push(pin);
+    for (const e of this._listEntities()) if (!out.includes(e)) out.push(e);
+    const shop = this._config?.shopping_list;
+    if (typeof shop === "string" && shop.startsWith("todo.") && !out.includes(shop)) out.push(shop);
     for (const p of this._persons) {
       const lists = Array.isArray(p.tasks) ? p.tasks : p.tasks ? [p.tasks] : [];
       for (const e of lists) if (e && !out.includes(e)) out.push(e);
@@ -1289,7 +1338,8 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
         const overdue = deadline.getTime() < now.getTime();
         const onThisDay =
           deadline.getTime() >= dayStart.getTime() && deadline.getTime() < dayEnd.getTime();
-        if (!onThisDay && !(overdue && isToday)) continue;
+        // overdue ones live on today only, not also on the day they were due
+        if (overdue ? !isToday : !onThisDay) continue;
         out.push({
           personIdx: idx,
           entity,
@@ -1823,24 +1873,54 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
   /** Shared family calendars (holidays, bin collection …), not tied to a person. */
   private _familyCals(): string[] {
     const f = this._config.family_calendars;
-    return (Array.isArray(f) ? f : f ? [f] : []).filter(Boolean);
+    const fam = (Array.isArray(f) ? f : f ? [f] : []).filter(Boolean);
+    // meal plans travel with the family calendars: fetched, cached and shown alike
+    return [...fam, ...this._mealCals().filter((c) => !fam.includes(c))];
+  }
+
+  /** Calendars of the meal plan (meal_calendars). */
+  private _mealCals(): string[] {
+    const m = this._config?.meal_calendars;
+    return (Array.isArray(m) ? m : m ? [m] : []).filter(Boolean);
   }
 
   /** Family events touching the given local day. */
   private _familyOn(date: Date): RawEvent[] {
     const from = startOfDay(date).getTime();
     const to = addDays(startOfDay(date), 1).getTime();
-    return this._family.filter((r) => r.start.getTime() < to && r.end.getTime() > from);
+    const meals = this._mealCals();
+    const isMeal = (r: RawEvent) => (meals.includes(r.calendar) ? 0 : 1);
+    return this._family
+      .filter((r) => r.start.getTime() < to && r.end.getTime() > from)
+      .sort((a, b) => isMeal(a) - isMeal(b)); // what's for dinner comes first
   }
 
   /** One family event as a chip: icon, time (if it starts that day), title. */
   private _familyChip(r: RawEvent, date: Date) {
     const color = this._calMeta(r.calendar).color || "var(--secondary-text-color)";
     const icon = this._calIcon(r.calendar);
-    const emoji = !icon && this._config.auto_icons ? this._autoIcon(r.summary) : "";
+    const emoji = !icon && this._iconsOn ? this._autoIcon(r.summary) : "";
     const starts = toLocalDate(r.start) === toLocalDate(date);
     const time = !r.allDay && starts ? formatTime(this.hass, r.start) : "";
     const label = `${this._shown(r.summary, r.start)}${time ? `, ${time}` : ""} (${this._calLabel(r.calendar)})`;
+    if (this._mealCals().includes(r.calendar)) {
+      // a meal opens: description, ingredients and "onto the shopping list"
+      return html`<button
+        class="famchip meal"
+        style="--fc:${color}"
+        title=${label}
+        aria-label=${label}
+        @click=${(e: Event) => {
+          e.stopPropagation();
+          this._meal = r;
+          this._loadMealie(r);
+        }}
+      >
+        ${icon ? html`<ha-icon .icon=${icon}></ha-icon>` : nothing}<span class="famtext"
+          >${this._shown(r.summary, r.start)}</span
+        >
+      </button>`;
+    }
     return html`<span class="famchip" style="--fc:${color}" title=${label}>
       ${icon ? html`<ha-icon .icon=${icon}></ha-icon>` : nothing}${emoji}${
         time ? html`<b>${time}</b> ` : nothing
@@ -1870,7 +1950,8 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
     return this._writableCals(p).length > 0;
   }
   private _calFeatures(entity?: string): number {
-    if (!entity) return 0;
+    // a locked board treats every calendar as read-only: no create, edit, drag or delete
+    if (!entity || this._locked) return 0;
     const st = this.hass.states[entity];
     return Number(st?.attributes?.supported_features ?? 0);
   }
@@ -1896,12 +1977,15 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
     return Math.min(240, Math.max(48, Number(this._config.hour_width) || 96)) / 60;
   }
   /** Pixels per minute, derived from the configurable hour height (or fit mode). */
+  /** Configured hour height; simple mode never goes below the largest, its big type needs it. */
+  private get _hourHeight(): number {
+    const h = Number(this._config.hour_height ?? DEFAULT_HOUR_HEIGHT) || DEFAULT_HOUR_HEIGHT;
+    return this._simple ? Math.max(h, HOUR_HEIGHT_MAX) : h;
+  }
+
   private get _pxPerMin(): number {
     if (this._config.fit_height && this._fitPx > 0) return this._fitPx;
-    const h = Math.min(
-      HOUR_HEIGHT_MAX,
-      Math.max(HOUR_HEIGHT_MIN, this._config.hour_height ?? DEFAULT_HOUR_HEIGHT),
-    );
+    const h = Math.min(HOUR_HEIGHT_MAX, Math.max(HOUR_HEIGHT_MIN, this._hourHeight));
     return h / 60;
   }
   private get _startMin(): number {
@@ -1982,7 +2066,9 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
   }
   /** Optional mdi icon configured for a calendar. */
   private _calIcon(entity?: string): string | undefined {
-    return this._calMeta(entity).icon;
+    const icon = this._calMeta(entity).icon;
+    if (icon || !entity) return icon;
+    return this._mealCals().includes(entity) ? "mdi:silverware-fork-knife" : undefined;
   }
   /** Small inline icon element for an event's calendar (or nothing). */
   private _calIconEl(e: BoardEvent) {
@@ -2018,12 +2104,37 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
   }
   /** Person temporarily hidden via header click (legend-style toggle). */
   private _isOff(idx: number): boolean {
-    return this._hiddenP.includes(idx);
+    if (this._hiddenP.includes(idx)) return true;
+    return this._away(idx) && !this._shownP.includes(idx);
   }
+
+  /**
+   * Not here: the present_entity says so, or it is not their week
+   * (present_from / present_every). The column folds away like a collapsed
+   * one, and a tap on the header still brings it back.
+   */
+  private _away(idx: number): boolean {
+    const p = this._persons[idx];
+    if (!p) return false;
+    if (p.present_entity) {
+      const st = this.hass?.states[p.present_entity]?.state;
+      if (!presentState(st, p.present_state)) return true;
+    }
+    if (p.present_from) {
+      const every = Number(p.present_every ?? 2) || 2;
+      if (!presentInWeek(p.present_from, every, this._weekBounds().monday)) return true;
+    }
+    return false;
+  }
+
   private _togglePerson(idx: number): void {
-    this._hiddenP = this._isOff(idx)
-      ? this._hiddenP.filter((i) => i !== idx)
-      : [...this._hiddenP, idx];
+    if (this._isOff(idx)) {
+      this._hiddenP = this._hiddenP.filter((i) => i !== idx);
+      if (this._away(idx)) this._shownP = [...this._shownP, idx];
+    } else {
+      this._hiddenP = [...this._hiddenP, idx];
+      this._shownP = this._shownP.filter((i) => i !== idx);
+    }
   }
   private _timedFor(day: number, idx: number): LaidOutEvent[] {
     if (this._isOff(idx)) return [];
@@ -2119,7 +2230,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
   /** Emoji for a title via custom rules then the built-in keyword map. */
   /** Emoji for a title by keyword; `always` also when auto_icons is off (countdowns). */
   private _autoIcon(title: string, always = false): string {
-    if (this._config.auto_icons !== true && !always) return "";
+    if (!this._iconsOn && !always) return "";
     if (!title || HAS_EMOJI.test(title)) return "";
     const custom = this._config.icon_patterns;
     if (Array.isArray(custom)) {
@@ -2399,6 +2510,49 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
     }
   }
 
+  /* ---- own background picture (background_image) -------------------- */
+  @state() private _bgUrl = "";
+  private _bgKey = "";
+
+  /**
+   * A /local/ or http(s) address is used as it is; a media-source:// one is
+   * resolved to a signed address, again every half hour so it never runs out.
+   */
+  private async _maybeLoadBackground(): Promise<void> {
+    const src = String(this._config.background_image ?? "").trim();
+    const slot = Math.floor(Date.now() / 1800000);
+    const key = src.startsWith("media-source://") ? `${src}|${slot}` : src;
+    if (key === this._bgKey) return;
+    this._bgKey = key;
+    if (!src) {
+      this._bgUrl = "";
+      return;
+    }
+    if (!src.startsWith("media-source://")) {
+      this._bgUrl = src;
+      return;
+    }
+    try {
+      const res: any = await this.hass.callWS({
+        type: "media_source/resolve_media",
+        media_content_id: src,
+      });
+      const url = String(res?.url ?? "");
+      const hassUrl = (this.hass as any).hassUrl;
+      this._bgUrl = url.startsWith("/") && typeof hassUrl === "function" ? hassUrl(url) : url;
+    } catch (_e) {
+      this._bgUrl = ""; // a picture that cannot be found simply is not shown
+    }
+  }
+
+  /** The picture and how much of the card colour lies over it. */
+  private _bgStyle(): string {
+    if (!this._bgUrl) return "";
+    const dim = Math.min(95, Math.max(0, Number(this._config.background_dim ?? 70)));
+    const url = this._bgUrl.replace(/["\\\n\r]/g, (c) => encodeURIComponent(c));
+    return `--fb-bg-image:url("${url}");--fb-bg-dim:${dim}%`;
+  }
+
   /** Signed URLs only live a short while, so each photo is resolved just before it shows. */
   private async _nextPhoto(): Promise<void> {
     const list = this._saverPhotos;
@@ -2530,11 +2684,14 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
     if (this._saverOn) return this._renderSaver();
     const title = this._config.title ?? this._t("board_title");
     return html`
-      <ha-card>
+      <ha-card class=${this._bgUrl ? "hasbg" : ""} style=${this._bgStyle()}>
         <div class="top">
           <div class="titlewrap">
             <div class="title">${title}</div>
-            ${this._config.show_search ? this._searchButton() : nothing}
+            ${this._config.show_search && !this._simple ? this._searchButton() : nothing}
+            ${this._quickOn ? this._quickButton() : nothing}
+            ${this._importOn ? this._importButton() : nothing}
+            ${this._config.show_overdue ? this._overduePill() : nothing}
           </div>
           ${
             this._enabledViews.length > 1
@@ -2561,6 +2718,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
           }
         </div>
         ${this._searchOpen ? this._searchBar() : nothing}
+        ${this._quickOpen && this._quickOn ? this._quickBar() : nothing}
         ${
           this._config.show_focus && this._view !== "now" && !this._search
             ? this._renderFocus()
@@ -2586,12 +2744,20 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
                   ? this._renderWeek()
                   : this._view === "month"
                     ? this._renderMonth()
-                    : this._renderAgenda()
+                    : this._view === "tasks"
+                      ? this._renderTasks()
+                      : this._renderAgenda()
+        }
+        ${
+          this._view === "day" || this._view === "timeline" || this._view === "tasks"
+            ? this._listsBand()
+            : nothing
         }
       </ha-card>
       ${this._dialog ? this._renderDialog() : nothing}
       ${this._pingFor !== undefined ? this._renderPing() : nothing}
-      ${this._toast ? html`<div class="toast" role="status">${this._toast}</div>` : nothing}
+      ${this._meal ? this._renderMeal() : nothing} ${this._imp ? this._renderImport() : nothing}
+      ${this._toast ? this._renderToast() : nothing}
     `;
   }
 
@@ -2754,6 +2920,21 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
   private _taskChip(t: BoardTask) {
     const time = t.allDayDue ? "" : formatTime(this.hass, t.due);
     const label = t.overdue ? this._t("task_overdue") : this._t("task_due");
+    if (this._checkOn) {
+      // two buttons side by side: the box checks off, the text opens the item
+      return html`
+        <div
+          class="taskchip checkable ${t.overdue ? "overdue" : ""}"
+          title="${t.summary} · ${label}${time ? ` ${time}` : ""}"
+        >
+          ${this._taskCheckBox(t)}
+          <button class="taskopen" @click=${(e: Event) => this._openTask(e, t)}>
+            <span class="tasktext">${this._taskTitle(t)}</span>
+            ${time ? html`<span class="tasktime">${time}</span>` : nothing}
+          </button>
+        </div>
+      `;
+    }
     return html`
       <div
         class="taskchip ${t.overdue ? "overdue" : ""}"
@@ -2769,10 +2950,330 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
         }}
       >
         <span class="taskbox">${t.overdue ? "!" : "\u2713"}</span>
-        <span class="tasktext">${t.summary}</span>
+        <span class="tasktext">${this._taskTitle(t)}</span>
         ${time ? html`<span class="tasktime">${time}</span>` : nothing}
       </div>
     `;
+  }
+
+  /** The box that checks a task off (task_check). */
+  private _taskCheckBox(t: BoardTask) {
+    return html`<button
+      class="taskbox check"
+      aria-label="${this._t("task_check")}: ${t.summary}"
+      title=${this._t("task_check")}
+      @click=${(e: Event) => {
+        e.stopPropagation();
+        this._checkTask(t, true);
+      }}
+    >
+      ${t.overdue ? "!" : nothing}
+    </button>`;
+  }
+
+  /** lock: a non-admin on this screen may look and check off, nothing more. Simple mode: nobody edits. */
+  private get _locked(): boolean {
+    if (this._simple) return true;
+    return this._config.lock === true && !(this.hass as any)?.user?.is_admin;
+  }
+
+  /** simple: one switch for grandparents and kids. */
+  private get _simple(): boolean {
+    return this._config?.simple === true;
+  }
+  /** Emoji by keyword: auto_icons, or simple mode unless turned off. */
+  private get _iconsOn(): boolean {
+    const a = this._config?.auto_icons;
+    return a === true || (this._simple && a !== false);
+  }
+  /** Boxes to tick tasks off: task_check, or simple mode unless turned off. */
+  private get _checkOn(): boolean {
+    const c = this._config?.task_check;
+    return c === true || (this._simple && c !== false);
+  }
+
+  private _openTask(e: Event, t: BoardTask): void {
+    e.stopPropagation();
+    this._moreInfo(t.entity);
+  }
+
+  /**
+   * Check a task off (or back on, for undo). The board shows the result at
+   * once; if Home Assistant refuses, the item comes back and a toast says so.
+   */
+  private async _checkTask(
+    t: Pick<BoardTask, "entity" | "uid" | "summary">,
+    done: boolean,
+  ): Promise<void> {
+    const status = done ? "completed" : "needs_action";
+    this._setTaskStatus(t.entity, t.uid, status);
+    try {
+      await this.hass.callService("todo", "update_item", {
+        entity_id: t.entity,
+        item: t.uid,
+        status,
+      });
+      this._haptic(done ? "success" : "light");
+      if (done) {
+        this._showToast(this._t("task_done").replace("{task}", t.summary), {
+          label: this._t("undo"),
+          run: () => this._checkTask(t, false),
+        });
+      }
+    } catch (_e) {
+      this._setTaskStatus(t.entity, t.uid, done ? "needs_action" : "completed");
+      this._fail();
+    }
+  }
+
+  private _setTaskStatus(entity: string, uid: string, status: TodoItem["status"]): void {
+    const items = this._tasks[entity];
+    if (!items) return;
+    this._tasks = {
+      ...this._tasks,
+      [entity]: items.map((i) => (i.uid === uid ? { ...i, status } : i)),
+    };
+  }
+
+  /** A task's title, with the auto_icons emoji in front (also helps kids who cannot read yet). */
+  private _taskTitle(t: BoardTask): string {
+    const icon = this._autoIcon(t.summary);
+    return icon ? `${icon} ${t.summary}` : t.summary;
+  }
+
+  /**
+   * The list a new task of this person goes into: the first of their lists
+   * that keeps due dates (a task without one would never show on the board).
+   * Only with task_check, and never on a locked board.
+   */
+  private _addTaskList(idx: number): string | undefined {
+    if (!this._checkOn || this._locked || this._isOff(idx)) return undefined;
+    const p = this._persons[idx];
+    const lists = Array.isArray(p?.tasks) ? p.tasks : p?.tasks ? [p.tasks] : [];
+    // TodoListEntityFeature.SET_DUE_DATE_ON_ITEM
+    return lists.find(
+      (e) => (Number(this.hass.states[e]?.attributes?.supported_features) & 16) !== 0,
+    );
+  }
+
+  /** "+ Task" under a person's tasks, turning into a small input. */
+  private _taskAdder(idx: number, date: Date) {
+    const list = this._addTaskList(idx);
+    if (!list) return nothing;
+    const name = this._personName(this._persons[idx], idx);
+    if (this._taskDraft?.idx !== idx) {
+      return html`<button
+        class="taskadd"
+        aria-label="${this._t("task_add")}: ${name}"
+        @click=${(e: Event) => {
+          e.stopPropagation();
+          this._taskDraft = { idx, text: "" };
+          this.updateComplete.then(() =>
+            (this.renderRoot.querySelector(".taskform input") as HTMLInputElement | null)?.focus(),
+          );
+        }}
+      >
+        ＋ ${this._t("task_add")}
+      </button>`;
+    }
+    return html`<form
+      class="taskform"
+      @click=${(e: Event) => e.stopPropagation()}
+      @submit=${(e: Event) => this._taskSave(e, list, date)}
+    >
+      <input
+        aria-label="${this._t("task_add")}: ${name}"
+        .value=${this._taskDraft.text}
+        @input=${(e: Event) =>
+          (this._taskDraft = { idx, text: (e.target as HTMLInputElement).value })}
+        @keydown=${(k: KeyboardEvent) => {
+          if (k.key === "Escape") this._taskDraft = undefined;
+        }}
+      />
+      <button type="submit">${this._t("save")}</button>
+    </form>`;
+  }
+
+  private async _taskSave(e: Event, entity: string, date: Date): Promise<void> {
+    e.preventDefault();
+    const text = (this._taskDraft?.text ?? "").trim();
+    this._taskDraft = undefined;
+    if (!text) return;
+    const due = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(
+      date.getDate(),
+    ).padStart(2, "0")}`;
+    try {
+      await this.hass.callService("todo", "add_item", {
+        entity_id: entity,
+        item: text,
+        due_date: due,
+      });
+      this._taskSig[entity] = ""; // read the list again
+      this._maybeFetchTasks();
+    } catch (_e) {
+      this._fail();
+    }
+  }
+
+  /* ---- tasks view (views: tasks) ------------------------------------ */
+  /** A person's todo lists. */
+  private _personLists(idx: number): string[] {
+    const p = this._persons[idx];
+    return Array.isArray(p?.tasks) ? p.tasks : p?.tasks ? [p.tasks] : [];
+  }
+
+  /**
+   * One column per person with lists: every open task, grouped into overdue,
+   * today, later and without a date. Check off (with undo) and add right here.
+   */
+  private _renderTasks() {
+    const cols = this._persons
+      .map((p, i) => [p, i] as const)
+      .filter(([, i]) => !this._isOff(i) && this._personLists(i).length > 0);
+    if (cols.length === 0) {
+      return html`<div class="tasksview empty">${this._t("tasks_none")}</div>`;
+    }
+    const today = startOfDay(new Date());
+    const tomorrow = addDays(today, 1);
+    const now = Date.now();
+    const fmt = new Intl.DateTimeFormat(this.hass.locale?.language || undefined, {
+      weekday: "short",
+      day: "numeric",
+      month: "short",
+    });
+    return html`<div class="tasksview">
+      ${cols.map(([p, i]) => {
+        const items: Array<BoardTask & { group: number }> = [];
+        for (const entity of this._personLists(i)) {
+          for (const it of this._tasks[entity] ?? []) {
+            if (it.status !== "needs_action") continue;
+            if (this._search && !matchesQuery(this._search, [it.summary, p.name])) continue;
+            const due = it.due ? taskDeadline(it.due) : undefined;
+            const ok = due && !isNaN(due.getTime());
+            const group = !ok
+              ? 3
+              : due!.getTime() < now
+                ? 0
+                : due!.getTime() < tomorrow.getTime()
+                  ? 1
+                  : 2;
+            items.push({
+              personIdx: i,
+              entity,
+              uid: it.uid,
+              summary: it.summary,
+              due: ok ? due! : new Date(8.64e15),
+              allDayDue: !it.due || it.due.length <= 10,
+              overdue: group === 0,
+              group,
+            });
+          }
+        }
+        items.sort((a, b) => a.group - b.group || a.due.getTime() - b.due.getTime());
+        const c = personColor(p, i, this._palette);
+        const name = this._personName(p, i);
+        const heads = ["tasks_overdue", "tasks_today", "tasks_later", "tasks_nodate"];
+        return html`<section class="tcol" style="--pc:${c}" aria-label=${name}>
+          <div class="thead">
+            ${this._avatar(p, i)}
+            <span class="tname">${name}</span>
+            <span class="tcount"
+              >${this._t("tasks_open").replace("{n}", String(items.length))}</span
+            >
+          </div>
+          ${[0, 1, 2, 3].map((g) => {
+            const list = items.filter((t) => t.group === g);
+            if (!list.length) return nothing;
+            return html`<div class="tgroup ${g === 0 ? "late" : ""}">
+              <div class="tglabel">${this._t(heads[g])}</div>
+              ${list.map(
+                (t) =>
+                  html`<div class="titem ${t.overdue ? "overdue" : ""}">
+                    ${this._taskCheckBox(t)}
+                    <button class="taskopen" @click=${(e: Event) => this._openTask(e, t)}>
+                      <span class="tasktext">${this._taskTitle(t)}</span>
+                      ${
+                        g === 3
+                          ? nothing
+                          : html`<span class="tasktime"
+                              >${
+                                g === 1
+                                  ? t.allDayDue
+                                    ? ""
+                                    : formatTime(this.hass, t.due)
+                                  : fmt.format(t.due)
+                              }</span
+                            >`
+                      }
+                    </button>
+                  </div>`,
+              )}
+            </div>`;
+          })}
+          ${items.length === 0 ? html`<div class="tdone">${this._t("tasks_all_done")}</div>` : nothing}
+          ${this._tasksViewAdder(i, today)}
+        </section>`;
+      })}
+    </div>`;
+  }
+
+  /** "+ Task" in the tasks view: due today where the list keeps dates, else without one. */
+  private _tasksViewAdder(idx: number, today: Date) {
+    if (this._locked) return nothing;
+    const lists = this._personLists(idx);
+    const dated = lists.find(
+      (e) => (Number(this.hass.states[e]?.attributes?.supported_features) & 16) !== 0,
+    );
+    const list = dated ?? lists[0];
+    if (!list) return nothing;
+    const draft = this._listDraft[`p${idx}`] ?? "";
+    const name = this._personName(this._persons[idx], idx);
+    return html`<form
+      class="listform"
+      @submit=${async (e: Event) => {
+        e.preventDefault();
+        const text = (this._listDraft[`p${idx}`] ?? "").trim();
+        this._listDraft = { ...this._listDraft, [`p${idx}`]: "" };
+        if (!text) return;
+        try {
+          await this.hass.callService("todo", "add_item", {
+            entity_id: list,
+            item: text,
+            ...(dated ? { due_date: toLocalDate(today) } : {}),
+          });
+          this._taskSig[list] = "";
+          this._maybeFetchTasks();
+        } catch (_e) {
+          this._fail();
+        }
+      }}
+    >
+      <input
+        aria-label="${this._t("task_add")}: ${name}"
+        placeholder="＋ ${this._t("task_add")}"
+        .value=${draft}
+        @input=${(e: Event) =>
+          (this._listDraft = {
+            ...this._listDraft,
+            [`p${idx}`]: (e.target as HTMLInputElement).value,
+          })}
+      />
+    </form>`;
+  }
+
+  /** "3 overdue" next to the title (show_overdue); nothing while all is done. */
+  private _overduePill() {
+    const today = new Date();
+    const overdue = this._persons.flatMap((_p, i) =>
+      this._tasksFor(i, today).filter((t) => t.overdue),
+    );
+    if (overdue.length === 0) return nothing;
+    return html`<span
+      class="overdue-pill"
+      role="status"
+      title=${overdue.map((t) => t.summary).join(", ")}
+      >${this._t("overdue_count").replace("{n}", String(overdue.length))}</span
+    >`;
   }
 
   private _renderFocus() {
@@ -2782,7 +3283,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
           if (this._isOff(i)) return nothing;
           const { current, next } = this._focusFor(i);
           const c = personColor(p, i, this._palette);
-          const icon = (r: RawEvent) => (this._config.auto_icons ? this._autoIcon(r.summary) : "");
+          const icon = (r: RawEvent) => (this._iconsOn ? this._autoIcon(r.summary) : "");
           return html`
             <div class="fchip" title=${this._personName(p, i)}>
               ${this._avatar(p, i)}
@@ -2845,7 +3346,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
       day: "numeric",
       month: "long",
     }).format(now);
-    const icon = (r: RawEvent) => (this._config.auto_icons ? this._autoIcon(r.summary) : "");
+    const icon = (r: RawEvent) => (this._iconsOn ? this._autoIcon(r.summary) : "");
     const late = this._lateWarnings();
     return html`
       <div class="now">
@@ -3013,7 +3514,10 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
     const showNow = this._config.show_now_line !== false && this._isRealToday(day);
     const dayDate = this._dateForDay(day);
     const hasAllDay = this._persons.some(
-      (_, i) => this._allDayFor(day, i).length > 0 || this._tasksFor(i, dayDate).length > 0,
+      (_, i) =>
+        this._allDayFor(day, i).length > 0 ||
+        this._tasksFor(i, dayDate).length > 0 ||
+        !!this._addTaskList(i),
     );
 
     return html`
@@ -3076,6 +3580,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
                     (p, i) => html`
                       <div class="allday-cell ${this._isOff(i) ? "off" : ""}">
                         ${this._tasksFor(i, dayDate).map((t) => this._taskChip(t))}
+                        ${this._taskAdder(i, dayDate)}
                         ${this._allDayFor(day, i).map((e) => {
                           const c = this._eventColor(e);
                           const tent = this._isTentative(e);
@@ -3693,6 +4198,32 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
   private _agendaTask(t: BoardTask) {
     const person = this._persons[t.personIdx];
     const c = personColor(person, t.personIdx, this._palette);
+    const time = html`<span class="agenda-time"
+      >${t.allDayDue ? this._t("all_day") : formatTime(this.hass, t.due)}</span
+    >`;
+    const meta = html`<span class="agenda-meta"
+      >${this._personName(person, t.personIdx)} ·
+      ${t.overdue ? this._t("task_overdue") : this._t("task_due")}</span
+    >`;
+    if (this._checkOn) {
+      return html`
+        <div class="agenda-row task checkable ${t.overdue ? "overdue" : ""}">
+          ${time}
+          <span class="agenda-bar" style="background:${c}"></span>
+          <span class="agenda-main">
+            <span class="agenda-title"
+              >${this._taskCheckBox(t)}<button
+                class="taskopen"
+                @click=${(e: Event) => this._openTask(e, t)}
+              >
+                ${this._taskTitle(t)}
+              </button></span
+            >
+            ${meta}
+          </span>
+        </div>
+      `;
+    }
     return html`
       <div
         class="agenda-row task ${t.overdue ? "overdue" : ""}"
@@ -3706,16 +4237,11 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
           }
         }}
       >
-        <span class="agenda-time"
-          >${t.allDayDue ? this._t("all_day") : formatTime(this.hass, t.due)}</span
-        >
+        ${time}
         <span class="agenda-bar" style="background:${c}"></span>
         <span class="agenda-main">
-          <span class="agenda-title">${t.overdue ? "! " : "\u2713 "}${t.summary}</span>
-          <span class="agenda-meta"
-            >${this._personName(person, t.personIdx)} ·
-            ${t.overdue ? this._t("task_overdue") : this._t("task_due")}</span
-          >
+          <span class="agenda-title">${t.overdue ? "! " : "\u2713 "}${this._taskTitle(t)}</span>
+          ${meta}
         </span>
       </div>
     `;
@@ -3869,10 +4395,26 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
   /* ---- companion app: status, pings, wall messages, pin board ---- */
   @state() private _pingFor?: number;
   @state() private _toast = "";
+  @state() private _toastAction?: { label: string; run: () => void };
   private _toastTimer?: number;
   @state() private _presence: Record<string, PresenceSpan[]> = {};
   private _presenceKey = "";
   @state() private _pinDraft?: string;
+  @state() private _taskDraft?: { idx: number; text: string };
+  @state() private _listDraft: Record<string, string> = {};
+  @state() private _quickOpen = false;
+  @state() private _meal?: RawEvent;
+  /** Ingredients fetched from Mealie per meal; null while asking or when there are none. */
+  @state() private _mealieIng: Record<string, string[] | null> = {};
+  @state() private _qr?: "event" | "map"; // QR code shown in the event dialog
+  @state() private _imp?: {
+    text: string;
+    file?: File; // a photo of the letter (administrators only: uploading needs it)
+    busy: boolean;
+    error?: string;
+    found?: Array<FoundEvent & { on: boolean; idx: number }>;
+  };
+  @state() private _quickText = "";
   /* ---- search (show_search) ---------------------------------- */
   private _searchButton() {
     return html`<button
@@ -3940,12 +4482,394 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
     </div>`;
   }
 
+  /* ---- quick add (quick_add) --------------------------------------- */
+  /** On when asked for and someone on the board may create events. */
+  private get _quickOn(): boolean {
+    return (
+      this._config.quick_add === true &&
+      !this._simple &&
+      this._persons.some((p) => this._personCanCreate(p))
+    );
+  }
+
+  private _quickButton() {
+    return html`<button
+      class="searchbtn quickbtn"
+      aria-label=${this._t("quick_add")}
+      title=${this._t("quick_add")}
+      aria-expanded=${this._quickOpen ? "true" : "false"}
+      @click=${() => (this._quickOpen ? this._closeQuick() : this._openQuick())}
+    >
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+        <path fill="currentColor" d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z" />
+      </svg>
+    </button>`;
+  }
+
+  private async _openQuick(): Promise<void> {
+    this._quickOpen = true;
+    await this.updateComplete;
+    (this.renderRoot.querySelector(".quickbar input") as HTMLInputElement | null)?.focus();
+  }
+
+  private _closeQuick(): void {
+    this._quickOpen = false;
+    this._quickText = "";
+    (this.renderRoot.querySelector(".quickbtn") as HTMLElement | null)?.focus();
+  }
+
+  /** What the sentence means for this board: whose column, which day, which time. */
+  private _quickParse() {
+    const names = this._persons.map((p, i) => this._personName(p, i));
+    const r = parseQuickAdd(this._quickText, names, new Date());
+    const can = (i?: number) => i !== undefined && this._personCanCreate(this._persons[i]);
+    const idx = can(r.person)
+      ? r.person!
+      : this._persons.findIndex((p) => this._personCanCreate(p));
+    // a person without a writable calendar: the event goes to someone who has
+    // one, and the name stays in the title so nothing is lost
+    const title =
+      r.person !== undefined && idx !== r.person ? `${names[r.person]} ${r.title}`.trim() : r.title;
+    return { ...r, title, idx, date: r.date ?? startOfDay(new Date()) };
+  }
+
+  private _quickBar() {
+    const text = this._quickText.trim();
+    const r = text ? this._quickParse() : undefined;
+    const preview = r
+      ? [
+          this._personName(this._persons[r.idx], r.idx),
+          r.date.toLocaleDateString(this.hass.locale?.language || undefined, {
+            weekday: "short",
+            day: "numeric",
+            month: "short",
+          }),
+          r.startMin !== undefined
+            ? formatTime(this.hass, new Date(2000, 0, 1, 0, r.startMin))
+            : this._t("all_day"),
+          r.repeat ? this._t(`repeat_${r.repeat.toLowerCase()}`) : "",
+          r.title || "…",
+        ]
+          .filter(Boolean)
+          .join(" · ")
+      : this._t("quick_hint");
+    return html`<form
+      class="searchbar quickbar"
+      @submit=${(e: Event) => {
+        e.preventDefault();
+        this._quickGo();
+      }}
+    >
+      <input
+        .value=${this._quickText}
+        placeholder=${this._t("quick_ph")}
+        aria-label=${this._t("quick_add")}
+        aria-describedby="quickpreview"
+        @input=${(e: Event) => (this._quickText = (e.target as HTMLInputElement).value)}
+        @keydown=${(e: KeyboardEvent) => {
+          if (e.key === "Escape") {
+            e.preventDefault();
+            this._closeQuick();
+          }
+        }}
+      />
+      <span class="searchcount quickpreview" id="quickpreview" role="status">${preview}</span>
+      <button
+        class="searchclose"
+        type="button"
+        aria-label=${this._t("search_close")}
+        @click=${this._closeQuick}
+      >
+        ×
+      </button>
+    </form>`;
+  }
+
+  /** Enter: the usual new-event dialog, filled in, to check and save. */
+  private _quickGo(): void {
+    if (!this._quickText.trim()) return;
+    const r = this._quickParse();
+    if (r.idx < 0) return;
+    const allDay = r.startMin === undefined;
+    const init: Partial<DialogState> = { summary: r.title, repeat: r.repeat, allDay };
+    if (allDay) {
+      init.start = toLocalDate(r.date);
+      init.end = toLocalDate(r.date);
+    }
+    this._quickOpen = false;
+    this._quickText = "";
+    this._openCreateAt(r.idx, r.date, r.startMin, init);
+  }
+
+  /* ---- letter to events (ai_import) --------------------------------- */
+  private get _importOn(): boolean {
+    const a = this._config.ai_import;
+    return (
+      (a === true || (typeof a === "string" && a.startsWith("ai_task."))) &&
+      this._persons.some((p) => this._personCanCreate(p))
+    );
+  }
+
+  private _importButton() {
+    return html`<button
+      class="searchbtn importbtn"
+      aria-label=${this._t("imp_title")}
+      title=${this._t("imp_title")}
+      @click=${() => (this._imp = { text: "", busy: false })}
+    >
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+        <path
+          fill="currentColor"
+          d="M6 2h8l6 6v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2m7 1.5V9h5.5zM8 12v2h8v-2zm0 4v2h5v-2z"
+        />
+      </svg>
+    </button>`;
+  }
+
+  /** Ask Home Assistant's AI Task for the dates in the pasted letter. */
+  private async _importFind(): Promise<void> {
+    const imp = this._imp;
+    if (!imp || (!imp.text.trim() && !imp.file)) return;
+    this._imp = { ...imp, busy: true, error: undefined, found: undefined };
+    const names = this._persons.map((p, i) => this._personName(p, i));
+    const today = toLocalDate(new Date());
+    const instructions =
+      `Find every date in this letter that a family should put into its calendar. Today is ${today}. ` +
+      `Family members: ${names.join(", ")}. Answer with only a JSON array. Each item: ` +
+      `{"title": short title in the letter's language, "date": "YYYY-MM-DD", "start": "HH:MM" (leave out if none), ` +
+      `"end": "HH:MM" (leave out if none), "person": one of the family names if the letter is clearly about that person (else leave out)}. ` +
+      `Leave out deadlines that are already past. ` +
+      (imp.text.trim()
+        ? `Letter:\n\n${imp.text.trim().slice(0, 12000)}`
+        : "The letter is in the attached picture.");
+    const ent = this._config.ai_import;
+    let uploaded: string | undefined;
+    try {
+      let attachments: Array<{ media_content_id: string; media_content_type: string }> | undefined;
+      if (imp.file) {
+        // the photo goes into the media folder for the AI, and out again below
+        const form = new FormData();
+        form.append("media_content_id", "media-source://media_source/local/.");
+        form.append("file", imp.file);
+        const res: Response = await (this.hass as any).fetchWithAuth(
+          "/api/media_source/local_source/upload",
+          { method: "POST", body: form },
+        );
+        if (!res.ok) throw new Error(`upload ${res.status}`);
+        uploaded = String((await res.json())?.media_content_id ?? "");
+        attachments = [
+          { media_content_id: uploaded, media_content_type: imp.file.type || "image/jpeg" },
+        ];
+      }
+      const res = await this.hass.callWS<{ response?: { data?: unknown } }>({
+        type: "call_service",
+        domain: "ai_task",
+        service: "generate_data",
+        service_data: {
+          task_name: "Family Board: letter to events",
+          instructions,
+          ...(typeof ent === "string" ? { entity_id: ent } : {}),
+          ...(attachments ? { attachments } : {}),
+        },
+        return_response: true,
+      });
+      const fallback = this._persons.findIndex((p) => this._personCanCreate(p));
+      const found = parseAiEvents(res?.response?.data).map((f) => {
+        const k = f.person
+          ? this._persons.findIndex(
+              (p, i) =>
+                foldFlag(this._personName(p, i)) === foldFlag(f.person!) &&
+                this._personCanCreate(p),
+            )
+          : -1;
+        return { ...f, on: true, idx: k >= 0 ? k : fallback };
+      });
+      this._imp = { ...this._imp!, busy: false, found };
+    } catch (e) {
+      const msg = (e as { message?: string })?.message ?? "";
+      this._imp = {
+        ...this._imp!,
+        busy: false,
+        error: this._t("imp_failed") + (msg ? ` (${msg})` : ""),
+      };
+    } finally {
+      if (uploaded) {
+        // the photo of the letter does not stay in the media folder
+        this.hass
+          .callWS({ type: "media_source/local_source/remove", media_content_id: uploaded })
+          .catch(() => undefined);
+      }
+    }
+  }
+
+  /** Save the ticked events, each into its person's first writable calendar. */
+  private async _importSave(): Promise<void> {
+    const found = (this._imp?.found ?? []).filter((f) => f.on && f.idx >= 0);
+    if (!found.length) return;
+    this._imp = { ...this._imp!, busy: true };
+    let saved = 0;
+    for (const f of found) {
+      const cal = this._writableCals(this._persons[f.idx])[0];
+      if (!cal) continue;
+      const ev: Record<string, string> = { summary: this._withFlag(f.idx, cal, f.title) };
+      if (f.startMin === undefined) {
+        ev.dtstart = toLocalDate(f.date);
+        ev.dtend = toLocalDate(addDays(f.date, 1));
+      } else {
+        const start = new Date(f.date);
+        start.setHours(0, f.startMin, 0, 0);
+        const end = new Date(f.date);
+        end.setHours(0, f.endMin ?? f.startMin + 60, 0, 0);
+        ev.dtstart = start.toISOString();
+        ev.dtend = end.toISOString();
+      }
+      try {
+        await this.hass.callWS({ type: "calendar/event/create", entity_id: cal, event: ev });
+        saved++;
+      } catch (_e) {
+        // the rest still goes in; the count below says how many made it
+      }
+    }
+    this._imp = undefined;
+    this._showToast(this._t("imp_saved").replace("{n}", String(saved)));
+    await this._refetch();
+  }
+
+  private _renderImport() {
+    const imp = this._imp!;
+    const close = () => (this._imp = undefined);
+    const fmt = new Intl.DateTimeFormat(this.hass.locale?.language || undefined, {
+      weekday: "short",
+      day: "numeric",
+      month: "short",
+    });
+    const time = (m?: number) =>
+      m === undefined ? "" : formatTime(this.hass, new Date(2000, 0, 1, 0, m));
+    const can = this._persons
+      .map((p, i) => [p, i] as const)
+      .filter(([p]) => this._personCanCreate(p));
+    const n = (imp.found ?? []).filter((f) => f.on).length;
+    return html`<div class="backdrop" @click=${() => !imp.busy && close()}></div>
+      <div
+        class="pingmenu impmenu"
+        role="dialog"
+        aria-modal="true"
+        aria-label=${this._t("imp_title")}
+        @keydown=${(k: KeyboardEvent) => {
+          if (k.key === "Escape" && !imp.busy) close();
+        }}
+      >
+        <div class="pinghead">${this._t("imp_title")}</div>
+        ${
+          imp.found
+            ? imp.found.length
+              ? html`<div class="impfound" role="list">
+                    ${imp.found.map(
+                      (f, k) =>
+                        html`<div class="improw" role="listitem">
+                          <input
+                            type="checkbox"
+                            .checked=${f.on}
+                            aria-label=${f.title}
+                            @change=${(e: Event) => {
+                              const found = [...imp.found!];
+                              found[k] = { ...f, on: (e.target as HTMLInputElement).checked };
+                              this._imp = { ...imp, found };
+                            }}
+                          />
+                          <span class="impwhat"
+                            >${f.title}<small
+                              >${fmt.format(f.date)}${
+                                f.startMin !== undefined
+                                  ? ` · ${time(f.startMin)}${f.endMin !== undefined ? `–${time(f.endMin)}` : ""}`
+                                  : ` · ${this._t("all_day")}`
+                              }</small
+                            ></span
+                          >
+                          <select
+                            aria-label="${this._t("imp_who")}: ${f.title}"
+                            @change=${(e: Event) => {
+                              const found = [...imp.found!];
+                              found[k] = {
+                                ...f,
+                                idx: Number((e.target as HTMLSelectElement).value),
+                              };
+                              this._imp = { ...imp, found };
+                            }}
+                          >
+                            ${can.map(
+                              ([p, i]) =>
+                                html`<option value=${i} ?selected=${i === f.idx}>
+                                  ${this._personName(p, i)}
+                                </option>`,
+                            )}
+                          </select>
+                        </div>`,
+                    )}
+                  </div>
+                  <button
+                    class="pingtopic impgo"
+                    ?disabled=${!n || imp.busy}
+                    @click=${this._importSave}
+                  >
+                    ${this._t("imp_save").replace("{n}", String(n))}
+                  </button>`
+              : html`<div class="mealtext">${this._t("imp_none")}</div>`
+            : html`<textarea
+                  class="imptext"
+                  rows="8"
+                  aria-label=${this._t("imp_paste")}
+                  placeholder=${this._t("imp_paste")}
+                  .value=${imp.text}
+                  ?disabled=${imp.busy}
+                  @input=${(e: Event) =>
+                    (this._imp = { ...imp, text: (e.target as HTMLTextAreaElement).value })}
+                ></textarea>
+                ${
+                  (this.hass as any)?.user?.is_admin
+                    ? html`<label class="impfile">
+                        <span>📷 ${this._t("imp_photo")}</span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          capture="environment"
+                          ?disabled=${imp.busy}
+                          @change=${(e: Event) => {
+                            const f = (e.target as HTMLInputElement).files?.[0];
+                            this._imp = { ...this._imp!, file: f ?? undefined };
+                          }}
+                        />
+                        ${imp.file ? html`<small>${imp.file.name}</small>` : nothing}
+                      </label>`
+                    : nothing
+                }
+                <div class="mealday">${this._t("imp_hint")}</div>
+                ${imp.error ? html`<div class="imperr" role="alert">${imp.error}</div>` : nothing}
+                <button
+                  class="pingtopic impgo"
+                  ?disabled=${(!imp.text.trim() && !imp.file) || imp.busy}
+                  @click=${this._importFind}
+                >
+                  ${imp.busy ? this._t("imp_busy") : this._t("imp_find")}
+                </button>`
+        }
+        <button class="pingcancel" ?disabled=${imp.busy} @click=${close}>
+          ${this._t("cancel")}
+        </button>
+      </div>`;
+  }
+
   private _hiddenMsg = "";
+
+  /** Do-not-disturb / focus is on for this person's phone. */
+  private _dnd(p: PersonConfig): boolean {
+    return !!p.dnd_entity && dndActive(this.hass.states[p.dnd_entity]?.state);
+  }
 
   /** "home · since 17:10 · home in 12 min" – the parts that are switched on. */
   private _statusText(p: PersonConfig): string {
     const st = p.person ? this.hass.states[p.person] : undefined;
-    if (!st) return "";
+    if (!st) return this._dnd(p) ? `🔕 ${this._t("dnd")}` : "";
     const parts = [this._statusLabel(st.state)];
     if (this._config.show_presence && st.last_changed) {
       const since = new Date(st.last_changed);
@@ -3957,6 +4881,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
       const min = e ? etaMinutes(e.state, e.attributes?.unit_of_measurement) : undefined;
       if (min !== undefined) parts.push(this._t("eta_home").replace("{n}", String(min)));
     }
+    if (this._dnd(p)) parts.push(`🔕 ${this._t("dnd")}`);
     return parts.join(" · ");
   }
 
@@ -4001,22 +4926,208 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
     this._pingFor = undefined;
     if (!service) return;
     const name = this._personName(p, i);
-    const call = pingCall(topic, name, this._config.title ?? this._t("board_title"), {
-      custom: this._t("ping_answer"),
-      quick: [this._t("ping_q1"), this._t("ping_q2")],
-    });
+    const call = pingCall(
+      topic,
+      name,
+      this._config.title ?? this._t("board_title"),
+      { custom: this._t("ping_answer"), quick: [this._t("ping_q1"), this._t("ping_q2")] },
+      { quiet: this._dnd(p) },
+    );
     try {
       await this.hass.callService("notify", service, call);
+      this._haptic("success");
       this._showToast(this._t("ping_sent").replace("{name}", name));
     } catch (e) {
+      this._haptic("failure");
       this._showToast(this._t("ping_failed"));
     }
   }
 
-  private _showToast(text: string): void {
+  /**
+   * Haptic feedback in the Home Assistant app (iOS and Android). The app
+   * listens for this event on the window; a browser simply ignores it.
+   */
+  private _haptic(type: "success" | "failure" | "light" | "selection"): void {
+    this.dispatchEvent(new CustomEvent("haptic", { detail: type, bubbles: true, composed: true }));
+  }
+
+  /** Saving went wrong: a short buzz and the toast. */
+  private _fail(): void {
+    this._haptic("failure");
+    this._showToast(this._t("save_failed"));
+  }
+
+  private _showToast(text: string, action?: { label: string; run: () => void }): void {
     this._toast = text;
+    this._toastAction = action;
     if (this._toastTimer) clearTimeout(this._toastTimer);
-    this._toastTimer = window.setTimeout(() => (this._toast = ""), 3500);
+    // a toast with a button stays a little longer, so there is time to reach it
+    this._toastTimer = window.setTimeout(
+      () => {
+        this._toast = "";
+        this._toastAction = undefined;
+      },
+      action ? 6000 : 3500,
+    );
+  }
+
+  private _renderToast() {
+    const a = this._toastAction;
+    const btn = a
+      ? html`<button class="toastbtn" @click=${this._runToastAction}>${a.label}</button>`
+      : nothing;
+    return html`<div class="toast" role="status">${this._toast}${btn}</div>`;
+  }
+
+  private _runToastAction = (): void => {
+    const action = this._toastAction;
+    this._toast = "";
+    this._toastAction = undefined;
+    if (this._toastTimer) clearTimeout(this._toastTimer);
+    action?.run();
+  };
+
+  private _mealKey(r: RawEvent): string {
+    return `${r.calendar}|${toLocalDate(r.start)}|${r.summary}`;
+  }
+
+  /**
+   * With `mealie_entry`, a meal whose description lists no ingredients gets
+   * them from its Mealie recipe: the meal plan of that day names the recipe,
+   * the recipe its ingredients. Asked once per meal.
+   */
+  private async _loadMealie(r: RawEvent): Promise<void> {
+    const entry = this._config.mealie_entry;
+    const key = this._mealKey(r);
+    if (!entry || key in this._mealieIng || ingredientLines(r.description).length) return;
+    this._mealieIng = { ...this._mealieIng, [key]: null };
+    const ask = async (service: string, data: Record<string, unknown>) =>
+      (
+        await this.hass.callWS<{ response?: unknown }>({
+          type: "call_service",
+          domain: "mealie",
+          service,
+          service_data: { config_entry_id: entry, ...data },
+          return_response: true,
+        })
+      )?.response;
+    try {
+      const day = toLocalDate(r.start);
+      const plan = await ask("get_mealplan", { start_date: day, end_date: day });
+      const id = mealieRecipeId(plan, day, r.summary);
+      const list = id ? mealieIngredients(await ask("get_recipe", { recipe_id: id })) : [];
+      this._mealieIng = { ...this._mealieIng, [key]: list };
+    } catch (_e) {
+      this._mealieIng = { ...this._mealieIng, [key]: [] };
+    }
+  }
+
+  /** The ingredients of a meal and which of them are still missing on the list. */
+  private _mealNeeds(r: RawEvent): { all: string[]; missing: string[] } {
+    const own = ingredientLines(r.description);
+    const all = own.length ? own : (this._mealieIng[this._mealKey(r)] ?? []);
+    const shop = this._config.shopping_list;
+    const open = new Set(
+      (shop ? (this._tasks[shop] ?? []) : [])
+        .filter((t) => t.status === "needs_action")
+        .map((t) => t.summary.trim().toLowerCase()),
+    );
+    return { all, missing: all.filter((i) => !open.has(i.toLowerCase())) };
+  }
+
+  private _renderMeal() {
+    const r = this._meal!;
+    const close = () => (this._meal = undefined);
+    const shop = this._config.shopping_list;
+    const shopOk = !!shop && !!this.hass.states[shop];
+    const { all, missing } = this._mealNeeds(r);
+    const day = new Intl.DateTimeFormat(this.hass.locale?.language || undefined, {
+      weekday: "long",
+      day: "numeric",
+      month: "long",
+    }).format(r.start);
+    const prose = (r.description ?? "")
+      .split(/\r?\n/)
+      .filter(
+        (l) =>
+          l.trim() &&
+          !all.some((i) => l.includes(i)) &&
+          !/^(zutaten|ingredients)\s*:?$/i.test(l.trim()),
+      )
+      .join("\n");
+    return html`<div class="backdrop" @click=${close}></div>
+      <div
+        class="pingmenu mealmenu"
+        role="dialog"
+        aria-modal="true"
+        aria-label=${r.summary}
+        @keydown=${(k: KeyboardEvent) => {
+          if (k.key === "Escape") close();
+        }}
+      >
+        <div class="pinghead"><span aria-hidden="true">🍽</span> ${r.summary}</div>
+        <div class="mealday">${day}</div>
+        ${prose ? html`<div class="mealtext">${prose}</div>` : nothing}
+        ${
+          this._mealieIng[this._mealKey(r)] === null
+            ? html`<div class="mealday" role="status">${this._t("meal_loading")}</div>`
+            : nothing
+        }
+        ${
+          all.length
+            ? html`<div class="meallabel">${this._t("meal_ingredients")}</div>
+                <ul class="mealing">
+                  ${all.map(
+                    (i) =>
+                      html`<li class=${missing.includes(i) ? "" : "have"}>
+                        ${i}${missing.includes(i) ? nothing : html` <small>✓</small>`}
+                      </li>`,
+                  )}
+                </ul>`
+            : nothing
+        }
+        ${
+          shopOk && all.length
+            ? html`<button
+                class="pingtopic mealshop"
+                ?disabled=${missing.length === 0}
+                @click=${() => this._mealShop(r)}
+              >
+                🛒
+                ${
+                  missing.length
+                    ? this._t("meal_to_list")
+                        .replace("{n}", String(missing.length))
+                        .replace("{list}", this._calLabel(shop!))
+                    : this._t("meal_all_there")
+                }
+              </button>`
+            : nothing
+        }
+        <button class="pingcancel" @click=${close}>${this._t("close")}</button>
+      </div>`;
+  }
+
+  /** Put what is missing onto the shopping list, one item per ingredient. */
+  private async _mealShop(r: RawEvent): Promise<void> {
+    const shop = this._config.shopping_list;
+    if (!shop) return;
+    const { missing } = this._mealNeeds(r);
+    this._meal = undefined;
+    try {
+      for (const item of missing) {
+        await this.hass.callService("todo", "add_item", { entity_id: shop, item });
+      }
+      this._taskSig[shop] = ""; // read the list again
+      this._maybeFetchTasks();
+      this._showToast(
+        this._t("meal_added")
+          .replace("{n}", String(missing.length))
+          .replace("{list}", this._calLabel(shop)),
+      );
+    } catch (_e) {
+      this._fail();
+    }
   }
 
   private _renderPing() {
@@ -4035,12 +5146,19 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
         }}
       >
         <div class="pinghead">${this._avatar(p, i)} ${heading}</div>
+        ${
+          this._dnd(p)
+            ? html`<div class="pingnote" role="note">
+                🔕 ${this._t("dnd_note").replace("{name}", name)}
+              </div>`
+            : nothing
+        }
         ${this._pingTopics.map(
           (t) =>
             html`<button class="pingtopic" @click=${() => this._sendPing(i, t)}>
               <span aria-hidden="true">${t.icon}</span> ${t.text}${
-                t.ask ? html` <small>${this._t("ping_asks")}</small>` : nothing
-              }
+                t.urgent ? html` <small>${this._t("ping_urgent")}</small>` : nothing
+              }${t.ask ? html` <small>${this._t("ping_asks")}</small>` : nothing}
             </button>`,
         )}
         <button class="pingcancel" @click=${() => (this._pingFor = undefined)}>
@@ -4103,6 +5221,73 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
     }
   }
 
+  /**
+   * The `lists` option: todo lists side by side (shopping, household …).
+   * Each item has a box to check it off (with undo), each list a field to add.
+   */
+  private _listsBand() {
+    const lists = this._listEntities().filter((e) => this.hass.states[e]);
+    if (lists.length === 0) return nothing;
+    return html`<div class="lists">
+      ${lists.map((ent) => {
+        const st = this.hass.states[ent];
+        const name = String(st.attributes?.friendly_name ?? ent);
+        const open = (this._tasks[ent] ?? []).filter((t) => t.status === "needs_action");
+        const draft = this._listDraft[ent];
+        return html`<section class="list" aria-label=${name}>
+          <div class="listhead">
+            <span class="listname">${name}</span><span class="listcount">${open.length}</span>
+          </div>
+          <div class="listitems" role="list">
+            ${open.map(
+              (it) =>
+                html`<div class="listitem" role="listitem">
+                  <button
+                    class="taskbox check"
+                    aria-label="${this._t("task_check")}: ${it.summary}"
+                    title=${this._t("task_check")}
+                    @click=${() =>
+                      this._checkTask({ entity: ent, uid: it.uid, summary: it.summary }, true)}
+                  ></button>
+                  <span class="listtext"
+                    >${this._autoIcon(it.summary) ? `${this._autoIcon(it.summary)} ` : ""}${
+                      it.summary
+                    }</span
+                  >
+                </div>`,
+            )}
+          </div>
+          <form class="listform" @submit=${(e: Event) => this._listAdd(e, ent)}>
+            <input
+              aria-label="${this._t("list_add")}: ${name}"
+              placeholder="＋ ${this._t("list_add")}"
+              .value=${draft ?? ""}
+              @input=${(e: Event) =>
+                (this._listDraft = {
+                  ...this._listDraft,
+                  [ent]: (e.target as HTMLInputElement).value,
+                })}
+            />
+          </form>
+        </section>`;
+      })}
+    </div>`;
+  }
+
+  private async _listAdd(e: Event, entity: string): Promise<void> {
+    e.preventDefault();
+    const text = (this._listDraft[entity] ?? "").trim();
+    this._listDraft = { ...this._listDraft, [entity]: "" };
+    if (!text) return;
+    try {
+      await this.hass.callService("todo", "add_item", { entity_id: entity, item: text });
+      this._taskSig[entity] = ""; // read the list again
+      this._maybeFetchTasks();
+    } catch (_e) {
+      this._fail();
+    }
+  }
+
   /** Notes of the pin board list, newest first. */
   private _pinboard() {
     const ent = this._config.pinboard;
@@ -4161,7 +5346,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
       this._taskSig[entity] = ""; // read the list again
       this._maybeFetchTasks();
     } catch (e) {
-      this._showToast(this._t("save_failed"));
+      this._fail();
     }
   }
 
@@ -4175,7 +5360,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
       this._taskSig[entity] = "";
       this._maybeFetchTasks();
     } catch (err) {
-      this._showToast(this._t("save_failed"));
+      this._fail();
     }
   }
 
@@ -4323,10 +5508,19 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
   }
 
   private _openCreate(idx: number, day: number, startMin?: number): void {
+    this._openCreateAt(idx, startOfDay(this._dateForDay(day)), startMin);
+  }
+
+  /** The new-event dialog for a person on a date; `init` fills fields (quick add). */
+  private _openCreateAt(
+    idx: number,
+    base: Date,
+    startMin?: number,
+    init: Partial<DialogState> = {},
+  ): void {
     const p = this._persons[idx];
     const writable = this._writableCals(p);
     if (writable.length === 0) return;
-    const base = startOfDay(this._dateForDay(day));
     const sMin = startMin ?? Math.max(this._startMin, 9 * 60);
     // wall-clock minutes, not ms after midnight: on the day the clocks change
     // that would propose 8:00 or 10:00 for a 9:00 slot
@@ -4349,10 +5543,12 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
       recurrenceRange: "",
       repeat: "",
       repeatUntil: "",
+      ...init,
     };
   }
 
   private _openEvent(e: BoardEvent): void {
+    this._qr = undefined;
     const raw: RawEvent = e.ref;
     if (raw.private) return; // nothing to show, and editing would overwrite the real title
     const cal = raw.calendar;
@@ -4570,6 +5766,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
         });
       }
       this._dialog = undefined;
+      this._haptic("success");
       await this._refetch();
     } catch (e: any) {
       this._dialog = { ...d, busy: false, error: e?.message || this._t("save_failed") };
@@ -4589,6 +5786,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
         recurrence_range: d.recurring ? d.recurrenceRange : "",
       });
       this._dialog = undefined;
+      this._haptic("success");
       await this._refetch();
     } catch (e: any) {
       this._dialog = { ...d, busy: false, error: e?.message || this._t("delete_failed") };
@@ -4597,6 +5795,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
 
   private _closeDialog(): void {
     this._dialog = undefined;
+    this._qr = undefined;
   }
 
   private _renderDialog() {
@@ -4700,7 +5899,9 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
                           (e.target as HTMLSelectElement).value as RepeatFreq,
                         )}
                     >
-                      ${(["", "DAILY", "WEEKLY", "MONTHLY", "YEARLY"] as RepeatFreq[]).map(
+                      ${(
+                        ["", "DAILY", "WEEKLY", "BIWEEKLY", "MONTHLY", "YEARLY"] as RepeatFreq[]
+                      ).map(
                         (f) =>
                           html`<option value=${f} ?selected=${d.repeat === f}>
                             ${this._t(`repeat_${f.toLowerCase() || "none"}`)}
@@ -4789,6 +5990,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
           }
           ${readOnly ? html`<div class="ro-note">${this._t("read_only")}</div>` : nothing}
           ${d.error ? html`<div class="dlg-error">${d.error}</div>` : nothing}
+          ${this._config.event_qr && d.mode === "edit" ? this._dialogQr(d) : nothing}
 
           <div class="dlg-actions">
             ${
@@ -4813,6 +6015,63 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
         </div>
       </div>
     `;
+  }
+
+  /** "On the phone": a QR code with the event, or the way to its place. */
+  private _dialogQr(d: DialogState) {
+    const place = d.location.trim();
+    const kind = this._qr === "map" && place ? "map" : this._qr;
+    let qr: { size: number; path: string } | undefined;
+    if (kind === "event") {
+      const start = d.allDay ? new Date(`${d.start}T00:00:00`) : new Date(d.start);
+      const end = d.allDay ? addDays(new Date(`${d.end}T00:00:00`), 1) : new Date(d.end);
+      if (!isNaN(start.getTime()) && !isNaN(end.getTime())) {
+        qr = qrPath(
+          eventVCal({
+            summary: d.summary.trim() || this._t("default_title"),
+            start,
+            end,
+            allDay: d.allDay,
+            location: place,
+            description: d.description,
+          }),
+        );
+      }
+    } else if (kind === "map") {
+      qr = qrPath(this._mapUrl(place));
+    }
+    const pick = (k: "event" | "map") => (this._qr = this._qr === k ? undefined : k);
+    return html`<div class="dlg-qr">
+      <div class="qrbtns">
+        <button class="ghost" aria-pressed=${kind === "event"} @click=${() => pick("event")}>
+          📱 ${this._t("qr_event")}
+        </button>
+        ${
+          place
+            ? html`<button class="ghost" aria-pressed=${kind === "map"} @click=${() => pick("map")}>
+                🧭 ${this._t("qr_map")}
+              </button>`
+            : nothing
+        }
+      </div>
+      ${
+        qr
+          ? html`<svg
+                class="qrcode"
+                role="img"
+                aria-label=${kind === "map" ? this._t("qr_map") : this._t("qr_event")}
+                viewBox="-4 -4 ${qr.size + 8} ${qr.size + 8}"
+                shape-rendering="crispEdges"
+              >
+                <rect x="-4" y="-4" width=${qr.size + 8} height=${qr.size + 8} fill="#fff" />
+                <path d=${qr.path} fill="#000" />
+              </svg>
+              <div class="qrhint">
+                ${this._t(kind === "map" ? "qr_map_hint" : "qr_event_hint")}
+              </div>`
+          : nothing
+      }
+    </div>`;
   }
 
   /* ---- styles (theme-aware) ------------------------------------ */
@@ -4851,6 +6110,16 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
     ha-card {
       overflow: hidden;
       color: var(--primary-text-color);
+    }
+    /* background_image: the picture, with the card colour laid over it.
+       Doubled class: it must win over the backgrounds of the ready-made styles. */
+    :host ha-card.hasbg.hasbg {
+      background:
+        linear-gradient(
+          color-mix(in srgb, var(--card-background-color, #fff) var(--fb-bg-dim), transparent),
+          color-mix(in srgb, var(--card-background-color, #fff) var(--fb-bg-dim), transparent)
+        ),
+        var(--fb-bg-image) center / cover no-repeat;
     }
     .top {
       display: flex;
@@ -5222,6 +6491,32 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
       border-top-width: 3px;
     }
 
+    /* simple: big type and big targets for grandparents and kids */
+    :host([simple]) {
+      --fb-title-size: 22px;
+      --fb-name-size: 17px;
+      --fb-event-size: 16px;
+      --fb-time-size: 13px;
+      --fb-chip-size: 15px;
+      --fb-avatar-size: 48px;
+      --fb-event-pad: 8px 10px;
+      --fb-head-pad: 10px 6px;
+    }
+    :host([simple]) .taskbox.check {
+      width: 26px;
+      height: 26px;
+      line-height: 23px;
+      font-size: 15px;
+    }
+    :host([simple]) .titem,
+    :host([simple]) .listitem {
+      font-size: 17px;
+    }
+    :host([simple]) .switch button {
+      font-size: 17px;
+      padding: 10px 18px;
+    }
+
     /* one-switch compact density */
     :host([compact]) {
       --fb-title-size: 14px;
@@ -5360,6 +6655,130 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
       font: inherit;
       font-size: 15px;
       cursor: pointer;
+    }
+    button.famchip.meal {
+      font-family: inherit;
+      cursor: pointer;
+    }
+    button.famchip.meal:hover,
+    button.famchip.meal:focus-visible {
+      border-style: solid;
+    }
+    .impmenu {
+      width: min(520px, calc(100vw - 32px));
+      max-height: calc(100vh - 48px);
+      overflow: auto;
+    }
+    .imptext {
+      font: inherit;
+      font-size: 14px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--divider-color);
+      background: var(--card-background-color, #fff);
+      color: var(--primary-text-color);
+      resize: vertical;
+    }
+    .impfile {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      font-size: 14px;
+    }
+    .impfile input {
+      font: inherit;
+      font-size: 13px;
+      max-width: 100%;
+    }
+    .impfile small {
+      color: var(--secondary-text-color);
+    }
+    .imperr {
+      color: var(--error-color, #db4437);
+      font-size: 13px;
+    }
+    .impgo {
+      text-align: center;
+      font-weight: 600;
+    }
+    .impgo:disabled {
+      opacity: 0.6;
+      cursor: default;
+    }
+    .impfound {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .improw {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      gap: 8px;
+      align-items: center;
+      padding: 6px 8px;
+      border-radius: 8px;
+      background: var(--secondary-background-color);
+    }
+    .improw input {
+      width: 20px;
+      height: 20px;
+    }
+    .impwhat {
+      display: flex;
+      flex-direction: column;
+      font-size: 14px;
+      font-weight: 600;
+      min-width: 0;
+    }
+    .impwhat small {
+      font-weight: 400;
+      color: var(--secondary-text-color);
+    }
+    .improw select {
+      font: inherit;
+      font-size: 13px;
+      padding: 4px;
+      border-radius: 6px;
+      border: 1px solid var(--divider-color);
+      background: var(--card-background-color, #fff);
+      color: var(--primary-text-color);
+    }
+    .mealmenu {
+      max-width: min(440px, calc(100vw - 32px));
+    }
+    .mealday,
+    .meallabel {
+      font-size: 13px;
+      color: var(--secondary-text-color);
+    }
+    .meallabel {
+      font-weight: 600;
+      margin-top: 4px;
+    }
+    .mealtext {
+      font-size: 14px;
+      white-space: pre-line;
+    }
+    .mealing {
+      margin: 0;
+      padding-left: 20px;
+      font-size: 14px;
+      max-height: 40vh;
+      overflow: auto;
+    }
+    .mealing li.have {
+      color: var(--secondary-text-color);
+    }
+    .mealshop:disabled {
+      opacity: 0.6;
+      cursor: default;
+    }
+    .pingnote {
+      font-size: 13px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: var(--secondary-background-color);
     }
     .pingtopic small {
       color: var(--secondary-text-color);
@@ -5652,6 +7071,11 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
       color: var(--fb-small-text);
       white-space: nowrap;
     }
+    .quickpreview {
+      white-space: normal;
+      max-width: 45%;
+      text-align: right;
+    }
     .searchclose {
       flex: none;
       width: 32px;
@@ -5917,6 +7341,283 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
+    }
+    /* task_check: a real box to tap, big enough for a finger on the wall */
+    .taskchip.checkable {
+      cursor: default;
+      padding: 0 6px 0 0;
+    }
+    .taskopen {
+      all: unset;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      flex: 1 1 auto;
+      min-width: 0;
+      min-height: 26px;
+      cursor: pointer;
+    }
+    .taskopen:focus-visible,
+    .taskbox.check:focus-visible,
+    .toastbtn:focus-visible {
+      outline: 2px solid var(--fb-accent, var(--primary-color));
+      outline-offset: 1px;
+    }
+    .taskbox.check {
+      all: unset;
+      box-sizing: border-box;
+      flex: 0 0 auto;
+      width: 18px;
+      height: 18px;
+      margin: 4px 2px 4px 5px;
+      border-radius: 4px;
+      border: 1.5px solid currentColor;
+      font-size: 11px;
+      font-weight: 700;
+      line-height: 15px;
+      text-align: center;
+      cursor: pointer;
+      opacity: 0.8;
+      background: var(--card-background-color, #fff);
+    }
+    .taskbox.check:hover {
+      opacity: 1;
+      background: color-mix(in srgb, currentColor 12%, transparent);
+    }
+    .taskchip.overdue .taskbox.check,
+    .agenda-row.overdue .taskbox.check {
+      border-color: var(--warning-color, #ffa600);
+      color: var(--warning-color, #ffa600);
+      opacity: 1;
+    }
+    .agenda-row.checkable .agenda-title {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .agenda-row.checkable .taskbox.check {
+      margin: 0;
+      width: 22px;
+      height: 22px;
+      line-height: 19px;
+    }
+    .agenda-row.checkable .taskopen {
+      display: inline;
+      min-height: 0;
+    }
+    .tasksview {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+      padding: 12px;
+    }
+    .tasksview.empty {
+      display: block;
+      color: var(--fb-small-text, var(--secondary-text-color));
+      text-align: center;
+      padding: 32px 16px;
+    }
+    .tcol {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      min-width: 0;
+      padding: 10px;
+      border-radius: var(--fb-radius, 10px);
+      border-top: 4px solid var(--pc);
+      background: var(--secondary-background-color);
+    }
+    .thead {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 600;
+    }
+    .tname {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .tcount {
+      margin-left: auto;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--fb-small-text, var(--secondary-text-color));
+      white-space: nowrap;
+    }
+    .tgroup {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .tglabel {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--fb-small-text, var(--secondary-text-color));
+      margin-top: 4px;
+    }
+    .tgroup.late .tglabel {
+      color: var(--primary-text-color);
+    }
+    .titem {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      padding-right: 8px;
+      border-radius: var(--fb-radius-sm, 6px);
+      background: var(--card-background-color, #fff);
+      font-size: 14px;
+      color: var(--pc);
+    }
+    .titem.overdue {
+      box-shadow: inset 0 0 0 1px var(--warning-color, #ffa600);
+    }
+    .titem .taskopen {
+      color: var(--primary-text-color);
+      min-height: 36px;
+    }
+    .titem .tasktext {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      min-width: 0;
+    }
+    .titem .tasktime {
+      margin-left: auto;
+      font-size: 12px;
+      color: var(--fb-small-text, var(--secondary-text-color));
+      white-space: nowrap;
+    }
+    .titem .taskbox.check {
+      width: 22px;
+      height: 22px;
+      line-height: 19px;
+      margin: 6px 4px 6px 8px;
+    }
+    .tdone {
+      font-size: 13px;
+      color: var(--fb-small-text, var(--secondary-text-color));
+      padding: 6px 0;
+    }
+    .lists {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 10px;
+      padding: 10px 12px 12px;
+      border-top: 1px solid var(--divider-color);
+    }
+    .list {
+      border: 1px solid var(--divider-color);
+      border-radius: var(--fb-radius, 10px);
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 0;
+    }
+    .listhead {
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+      font-weight: 600;
+      font-size: 14px;
+    }
+    .listcount {
+      margin-left: auto;
+      font-weight: 500;
+      font-size: 12px;
+      color: var(--secondary-text-color);
+    }
+    .listitem {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 14px;
+      min-height: 28px;
+    }
+    .listitem .taskbox.check {
+      margin: 0;
+      width: 20px;
+      height: 20px;
+      line-height: 17px;
+    }
+    .listtext {
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+    .listform input {
+      width: 100%;
+      box-sizing: border-box;
+      font: inherit;
+      font-size: 13px;
+      padding: 5px 8px;
+      border-radius: var(--fb-radius-sm, 5px);
+      border: 1px dashed var(--divider-color);
+      background: transparent;
+      color: var(--primary-text-color);
+    }
+    .taskadd {
+      all: unset;
+      box-sizing: border-box;
+      display: block;
+      width: 100%;
+      margin-bottom: 3px;
+      padding: 3px 8px;
+      border-radius: var(--fb-radius-sm, 5px);
+      border: 1px dashed var(--divider-color);
+      font-size: var(--fb-chip-size, 10.5px);
+      color: var(--secondary-text-color);
+      cursor: pointer;
+    }
+    .taskadd:hover,
+    .taskadd:focus-visible {
+      color: var(--primary-text-color);
+      border-color: var(--secondary-text-color);
+    }
+    .taskform {
+      display: flex;
+      gap: 4px;
+      margin-bottom: 3px;
+    }
+    .taskform input {
+      flex: 1 1 auto;
+      min-width: 0;
+      font: inherit;
+      font-size: 13px;
+      padding: 4px 6px;
+      border-radius: var(--fb-radius-sm, 5px);
+      border: 1px solid var(--divider-color);
+      background: var(--card-background-color, #fff);
+      color: var(--primary-text-color);
+    }
+    .taskform button {
+      border: none;
+      border-radius: var(--fb-radius-sm, 5px);
+      padding: 4px 8px;
+      background: var(--primary-color);
+      color: var(--text-primary-color, #fff);
+      font: inherit;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .overdue-pill {
+      flex: 0 0 auto;
+      padding: 2px 10px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 600;
+      white-space: nowrap;
+      color: var(--primary-text-color);
+      background: color-mix(in srgb, var(--warning-color, #ffa600) 22%, transparent);
+      border: 1px solid color-mix(in srgb, var(--warning-color, #ffa600) 60%, transparent);
+    }
+    .toastbtn {
+      all: unset;
+      margin-left: 12px;
+      font-weight: 700;
+      text-decoration: underline;
+      cursor: pointer;
     }
     /* Sticks right below the person header: the board scrolls to the current
        time on load, and an all-day row inside the scroller would be gone
@@ -7386,6 +9087,32 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
       color: var(--error-color, #ff5252);
       margin-bottom: 10px;
     }
+    .dlg-qr {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      margin-top: 4px;
+    }
+    .qrbtns {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      justify-content: center;
+    }
+    .qrbtns button[aria-pressed="true"] {
+      border-color: var(--fb-accent, var(--primary-color));
+    }
+    .qrcode {
+      width: min(220px, 70vw);
+      height: auto;
+      border-radius: 8px;
+    }
+    .qrhint {
+      font-size: 13px;
+      color: var(--secondary-text-color);
+      text-align: center;
+    }
     .dlg-actions {
       display: flex;
       align-items: center;
@@ -7439,7 +9166,7 @@ if (!customElements.get("family-board-card")) {
 });
 
 console.info(
-  "%c FAMILY-BOARD-CARD %c v0.40.0 ",
+  "%c FAMILY-BOARD-CARD %c v0.41.0 ",
   "background:#5B8CFF;color:#fff;border-radius:3px 0 0 3px",
   "background:#222;color:#fff;border-radius:0 3px 3px 0",
 );

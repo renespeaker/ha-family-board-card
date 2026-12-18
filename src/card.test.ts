@@ -1139,6 +1139,17 @@ describe("due tasks", () => {
     expect(texts(".agenda-row.task").join(" ")).toContain("Müll rausbringen");
   });
 
+  it("lists an overdue task once, on today, not also on the day it was due", async () => {
+    const { texts } = await mount(
+      { view: "agenda", views: ["agenda"], persons: [{ name: "Anna", tasks: "todo.anna" }] },
+      {
+        todos: { "todo.anna": [task("t1", "Längst fällig", "2026-09-08")] },
+        now: "2026-09-11T10:20:00",
+      },
+    );
+    expect(texts(".agenda-row.task").filter((t) => t.includes("Längst fällig"))).toHaveLength(1);
+  });
+
   it("survives a list that cannot be read", async () => {
     const el = document.createElement("family-board-card") as HTMLElement & {
       setConfig(c: unknown): void;
@@ -1168,6 +1179,913 @@ describe("due tasks", () => {
       await el.updateComplete;
     }
     expect((el.shadowRoot as ShadowRoot).textContent).toContain("Familienplan");
+  });
+});
+
+describe("checking tasks off (task_check) and the overdue counter", () => {
+  const task = (uid: string, summary: string, due: string) => ({
+    uid,
+    summary,
+    status: "needs_action",
+    due,
+  });
+  const base: Partial<FamilyBoardConfig> = {
+    view: "day",
+    views: ["day", "agenda"],
+    start_hour: 7,
+    end_hour: 20,
+    persons: [{ name: "Ben", tasks: "todo.ben" }],
+  };
+  const todos = {
+    "todo.ben": [
+      task("t1", "Zimmer aufräumen", "2026-09-10"),
+      task("t2", "Hausaufgaben", "2026-09-11"),
+    ],
+  };
+  const settle = async (el: { updateComplete: Promise<unknown> }) => {
+    for (let i = 0; i < 4; i++) {
+      await vi.advanceTimersByTimeAsync(0);
+      await el.updateComplete;
+    }
+  };
+
+  it("keeps the old chip (opens the item, no box) unless switched on", async () => {
+    const { root } = await mount(base, { todos });
+    expect(root.querySelectorAll(".taskchip")).toHaveLength(2);
+    expect(root.querySelector(".taskbox.check")).toBeNull();
+    expect(root.querySelector(".overdue-pill")).toBeNull();
+  });
+
+  it("checks a task off in its list, hides it at once and offers undo", async () => {
+    const { el, root, serviceCalls } = await mount({ ...base, task_check: true }, { todos });
+    const boxes = root.querySelectorAll<HTMLButtonElement>(".taskbox.check");
+    expect(boxes).toHaveLength(2);
+    expect(boxes[0].getAttribute("aria-label")).toBe("Abhaken: Zimmer aufräumen");
+    boxes[0].click();
+    await settle(el);
+    expect(serviceCalls).toContainEqual({
+      domain: "todo",
+      service: "update_item",
+      data: { entity_id: "todo.ben", item: "t1", status: "completed" },
+    });
+    expect(root.querySelectorAll(".taskchip")).toHaveLength(1);
+    expect(root.querySelector(".toast")?.textContent).toContain("Erledigt: Zimmer aufräumen");
+    (root.querySelector(".toastbtn") as HTMLButtonElement).click();
+    await settle(el);
+    expect(serviceCalls[serviceCalls.length - 1]).toEqual({
+      domain: "todo",
+      service: "update_item",
+      data: { entity_id: "todo.ben", item: "t1", status: "needs_action" },
+    });
+    expect(root.querySelectorAll(".taskchip")).toHaveLength(2);
+  });
+
+  it("gives haptic feedback in the app: success when done, failure when refused", async () => {
+    const { el, root } = await mount({ ...base, task_check: true }, { todos });
+    const felt: string[] = [];
+    window.addEventListener("haptic", (e) => felt.push((e as CustomEvent).detail));
+    root.querySelector<HTMLButtonElement>(".taskbox.check")!.click();
+    await settle(el);
+    (el as unknown as { hass: { callService: () => Promise<void> } }).hass.callService =
+      async () => {
+        throw new Error("nope");
+      };
+    root.querySelector<HTMLButtonElement>(".taskbox.check")!.click();
+    await settle(el);
+    expect(felt).toEqual(["success", "failure"]);
+  });
+
+  it("brings the task back when Home Assistant refuses", async () => {
+    const { el, root } = await mount({ ...base, task_check: true }, { todos });
+    (el as unknown as { hass: { callService: () => Promise<void> } }).hass.callService =
+      async () => {
+        throw new Error("nope");
+      };
+    root.querySelector<HTMLButtonElement>(".taskbox.check")!.click();
+    await settle(el);
+    expect(root.querySelectorAll(".taskchip")).toHaveLength(2);
+    expect(root.querySelector(".toast")?.textContent).toBe("Speichern fehlgeschlagen.");
+  });
+
+  it("opens the item from the text, without checking it off", async () => {
+    const { el, root, serviceCalls } = await mount({ ...base, task_check: true }, { todos });
+    const opened: string[] = [];
+    el.addEventListener("hass-more-info", (e) => opened.push((e as CustomEvent).detail.entityId));
+    root.querySelector<HTMLButtonElement>(".taskopen")!.click();
+    await settle(el);
+    expect(opened).toEqual(["todo.ben"]);
+    expect(serviceCalls).toHaveLength(0);
+  });
+
+  it("has a box in the agenda too", async () => {
+    const { el, root, serviceCalls } = await mount(
+      { ...base, view: "agenda", task_check: true },
+      { todos },
+    );
+    root.querySelector<HTMLButtonElement>(".agenda-row.task .taskbox.check")!.click();
+    await settle(el);
+    expect(serviceCalls[0]?.data.status).toBe("completed");
+  });
+
+  const dueList = {
+    "todo.ben": {
+      state: "2",
+      last_changed: "2026-09-11T06:00:00+00:00",
+      attributes: { friendly_name: "ben", supported_features: 16 + 1 },
+    },
+  };
+
+  it("adds a task for the person and the day shown, into a list that keeps due dates", async () => {
+    const { el, root, serviceCalls } = await mount(
+      { ...base, task_check: true },
+      { todos, stateObjs: dueList },
+    );
+    root.querySelector<HTMLButtonElement>(".taskadd")!.click();
+    await settle(el);
+    const input = root.querySelector<HTMLInputElement>(".taskform input")!;
+    expect(input.getAttribute("aria-label")).toBe("Aufgabe: Ben");
+    input.value = "Flöte üben";
+    input.dispatchEvent(new Event("input"));
+    root
+      .querySelector<HTMLFormElement>(".taskform")!
+      .dispatchEvent(new Event("submit", { cancelable: true }));
+    await settle(el);
+    expect(serviceCalls).toContainEqual({
+      domain: "todo",
+      service: "add_item",
+      data: { entity_id: "todo.ben", item: "Flöte üben", due_date: "2026-09-11" },
+    });
+    expect(root.querySelector(".taskform")).toBeNull();
+  });
+
+  it("offers no adder for a list without due dates, or when checking off is off", async () => {
+    const plain = await mount({ ...base, task_check: true }, { todos });
+    expect(plain.root.querySelector(".taskadd")).toBeNull();
+    const off = await mount(base, { todos, stateObjs: dueList });
+    expect(off.root.querySelector(".taskadd")).toBeNull();
+  });
+
+  it("puts the auto_icons emoji in front of a task", async () => {
+    const { texts } = await mount(
+      { ...base, task_check: true, auto_icons: true, icon_patterns: ["aufräumen => 🧸"] },
+      { todos },
+    );
+    expect(texts(".taskchip").join(" ")).toContain("🧸 Zimmer aufräumen");
+  });
+
+  it("counts overdue tasks next to the title and drops the count when they are done", async () => {
+    const { el, root } = await mount({ ...base, task_check: true, show_overdue: true }, { todos });
+    expect(root.querySelector(".overdue-pill")?.textContent?.trim()).toBe("1 überfällig");
+    root.querySelector<HTMLButtonElement>(".taskchip.overdue .taskbox.check")!.click();
+    await settle(el);
+    expect(root.querySelector(".overdue-pill")).toBeNull();
+  });
+});
+
+describe("meal plan (meal_calendars, shopping_list)", () => {
+  const meal = {
+    uid: "m1",
+    summary: "Linsensuppe",
+    description: "Für kalte Tage.\nZutaten:\nLinsen\nKarotten\nWürstchen",
+    start: { date: "2026-09-11" },
+    end: { date: "2026-09-12" },
+  };
+  const cfg: Partial<FamilyBoardConfig> = {
+    view: "day",
+    views: ["day"],
+    start_hour: 7,
+    end_hour: 20,
+    persons: [{ name: "Anna" }],
+    meal_calendars: "calendar.essen",
+    shopping_list: "todo.einkauf",
+  };
+  const opts = {
+    calendars: { "calendar.essen": [meal] },
+    todos: { "todo.einkauf": [{ uid: "k", summary: "karotten", status: "needs_action" }] },
+  };
+  const settle = async (el: { updateComplete: Promise<unknown> }) => {
+    for (let i = 0; i < 4; i++) {
+      await vi.advanceTimersByTimeAsync(0);
+      await el.updateComplete;
+    }
+  };
+
+  it("shows the meal as a button with the cutlery icon", async () => {
+    const { root } = await mount(cfg, opts);
+    const chip = root.querySelector("button.famchip.meal");
+    expect(chip?.textContent).toContain("Linsensuppe");
+    expect((chip?.querySelector("ha-icon") as unknown as { icon: string }).icon).toBe(
+      "mdi:silverware-fork-knife",
+    );
+  });
+
+  it("lists the ingredients and puts only the missing ones on the list", async () => {
+    const m = await mount(cfg, opts);
+    m.root.querySelector<HTMLButtonElement>("button.famchip.meal")!.click();
+    await settle(m.el as unknown as { updateComplete: Promise<unknown> });
+    expect(m.texts(".mealing li")).toEqual(["Linsen", "Karotten ✓", "Würstchen"]);
+    expect(m.root.querySelector(".mealtext")?.textContent).toBe("Für kalte Tage.");
+    const shop = m.root.querySelector<HTMLButtonElement>(".mealshop")!;
+    expect(shop.textContent?.replace(/\s+/g, " ").trim()).toBe("🛒 2 auf einkauf setzen");
+    shop.click();
+    await settle(m.el as unknown as { updateComplete: Promise<unknown> });
+    expect(m.serviceCalls.map((c) => c.data.item)).toEqual(["Linsen", "Würstchen"]);
+    expect(m.serviceCalls.every((c) => c.data.entity_id === "todo.einkauf")).toBe(true);
+    expect(m.root.querySelector(".mealmenu")).toBeNull();
+  });
+
+  it("gets the ingredients from Mealie when the description has none", async () => {
+    const mealie = { ...meal, description: "Ein herzhafter Eintopf." };
+    const m = await mount(
+      { ...cfg, mealie_entry: "01MEALIE" },
+      { ...opts, calendars: { "calendar.essen": [mealie] } },
+    );
+    const el = m.el as unknown as {
+      hass: { callWS: (msg: Record<string, unknown>) => Promise<unknown> };
+      updateComplete: Promise<unknown>;
+    };
+    const asked: Array<Record<string, unknown>> = [];
+    const orig = el.hass.callWS;
+    el.hass.callWS = async (msg) => {
+      if (msg.type === "call_service" && msg.domain === "mealie") {
+        asked.push(msg);
+        return msg.service === "get_mealplan"
+          ? {
+              response: {
+                mealplan: [
+                  { mealplan_date: "2026-09-11", recipe: { recipe_id: "r1", name: "Linsensuppe" } },
+                ],
+              },
+            }
+          : {
+              response: {
+                recipe: {
+                  ingredients: [
+                    { food: { name: "Linsen" }, display: "500 g Linsen" },
+                    { food: { name: "Karotten" }, display: "2 Karotten" },
+                  ],
+                },
+              },
+            };
+      }
+      return orig(msg);
+    };
+    m.root.querySelector<HTMLButtonElement>("button.famchip.meal")!.click();
+    await settle(el);
+    expect(asked.map((a) => [a.service, a.service_data])).toEqual([
+      [
+        "get_mealplan",
+        { config_entry_id: "01MEALIE", start_date: "2026-09-11", end_date: "2026-09-11" },
+      ],
+      ["get_recipe", { config_entry_id: "01MEALIE", recipe_id: "r1" }],
+    ]);
+    expect(m.texts(".mealing li")).toEqual(["Linsen", "Karotten ✓"]);
+    expect(m.root.querySelector(".mealtext")?.textContent).toBe("Ein herzhafter Eintopf.");
+  });
+
+  it("offers no shopping button without a list", async () => {
+    const m = await mount({ ...cfg, shopping_list: undefined }, opts);
+    m.root.querySelector<HTMLButtonElement>("button.famchip.meal")!.click();
+    await settle(m.el as unknown as { updateComplete: Promise<unknown> });
+    expect(m.root.querySelector(".mealshop")).toBeNull();
+    expect(m.root.querySelectorAll(".mealing li")).toHaveLength(3);
+  });
+});
+
+describe("dates from a letter (ai_import)", () => {
+  const persons = [
+    { name: "Mia", calendar: "calendar.mia" },
+    { name: "Ben", calendar: "calendar.ben" },
+  ];
+  const cfg: Partial<FamilyBoardConfig> = {
+    persons,
+    view: "day",
+    views: ["day"],
+    start_hour: 7,
+    end_hour: 20,
+    ai_import: "ai_task.openai",
+  };
+  const opts = {
+    calendars: { "calendar.mia": [], "calendar.ben": [] },
+    writable: ["calendar.mia", "calendar.ben"],
+  };
+  const settle = async (el: { updateComplete: Promise<unknown> }) => {
+    for (let i = 0; i < 4; i++) {
+      await vi.advanceTimersByTimeAsync(0);
+      await el.updateComplete;
+    }
+  };
+  const answer =
+    '[{"title":"Wandertag","date":"2026-10-14","person":"Ben"},' +
+    '{"title":"Elternabend","date":"2026-09-22","start":"19:30","end":"21:00"}]';
+
+  it("has no button without the option or without a writable calendar", async () => {
+    expect(
+      (await mount({ ...cfg, ai_import: undefined }, opts)).root.querySelector(".importbtn"),
+    ).toBeNull();
+    expect(
+      (await mount(cfg, { calendars: opts.calendars })).root.querySelector(".importbtn"),
+    ).toBeNull();
+  });
+
+  it("asks the AI task, shows what it found and saves only what is ticked", async () => {
+    const m = await mount(cfg, opts);
+    const el = m.el as unknown as {
+      hass: { callWS: (msg: Record<string, unknown>) => Promise<unknown> };
+      updateComplete: Promise<unknown>;
+    };
+    const asked: Array<Record<string, unknown>> = [];
+    const orig = el.hass.callWS;
+    el.hass.callWS = async (msg) => {
+      if (msg.type === "call_service" && msg.domain === "ai_task") {
+        asked.push(msg);
+        return { response: { data: answer } };
+      }
+      return orig(msg);
+    };
+    m.root.querySelector<HTMLButtonElement>(".importbtn")!.click();
+    await settle(el);
+    const ta = m.root.querySelector<HTMLTextAreaElement>(".imptext")!;
+    ta.value = "Liebe Eltern, am 14.10. ist Wandertag …";
+    ta.dispatchEvent(new Event("input"));
+    await settle(el);
+    m.root.querySelector<HTMLButtonElement>(".impgo")!.click();
+    await settle(el);
+    expect(asked).toHaveLength(1);
+    expect(asked[0].return_response).toBe(true);
+    const data = asked[0].service_data as Record<string, string>;
+    expect(data.entity_id).toBe("ai_task.openai");
+    expect(data.instructions).toContain("Mia, Ben");
+    expect(data.instructions).toContain("Wandertag");
+    // sorted by date; Ben's comes with Ben, the other one goes to the first person
+    expect(m.texts(".impwhat").map((t) => t.split(/(?=Di|Mi|Do)/)[0])).toEqual([
+      "Elternabend",
+      "Wandertag",
+    ]);
+    const selects = m.root.querySelectorAll<HTMLSelectElement>(".improw select");
+    expect([...selects].map((s) => s.value)).toEqual(["0", "1"]);
+    // untick the first one
+    const box = m.root.querySelector<HTMLInputElement>(".improw input")!;
+    box.checked = false;
+    box.dispatchEvent(new Event("change"));
+    await settle(el);
+    m.root.querySelector<HTMLButtonElement>(".impgo")!.click();
+    await settle(el);
+    const creates = m.wsCalls.filter((c) => c.type === "calendar/event/create");
+    expect(creates).toEqual([
+      {
+        type: "calendar/event/create",
+        entity_id: "calendar.ben",
+        event: { summary: "Wandertag", dtstart: "2026-10-14", dtend: "2026-10-15" },
+      },
+    ]);
+    expect(m.root.querySelector(".toast")?.textContent).toContain("1 Termine gespeichert");
+  });
+
+  it("lets an administrator send a photo of the letter, and removes it again afterwards", async () => {
+    const m = await mount(cfg, opts);
+    const el = m.el as unknown as {
+      hass: Record<string, unknown> & {
+        callWS: (msg: Record<string, unknown>) => Promise<unknown>;
+      };
+      updateComplete: Promise<unknown>;
+    };
+    const orig = el.hass.callWS;
+    const asked: Array<Record<string, unknown>> = [];
+    const uploads: FormData[] = [];
+    el.hass = {
+      ...el.hass,
+      user: { is_admin: true },
+      fetchWithAuth: async (_path: string, init: { body: FormData }) => {
+        uploads.push(init.body);
+        return {
+          ok: true,
+          json: async () => ({ media_content_id: "media-source://media_source/local/brief.jpg" }),
+        };
+      },
+      callWS: async (msg: Record<string, unknown>) => {
+        if (msg.type === "call_service" || msg.type === "media_source/local_source/remove") {
+          asked.push(msg);
+          return { response: { data: answer } };
+        }
+        return orig(msg);
+      },
+    };
+    await settle(el);
+    m.root.querySelector<HTMLButtonElement>(".importbtn")!.click();
+    await settle(el);
+    const input = m.root.querySelector<HTMLInputElement>(".impfile input")!;
+    const photo = new File(["x"], "brief.jpg", { type: "image/jpeg" });
+    Object.defineProperty(input, "files", { value: [photo] });
+    input.dispatchEvent(new Event("change"));
+    await settle(el);
+    m.root.querySelector<HTMLButtonElement>(".impgo")!.click();
+    await settle(el);
+    expect(uploads[0].get("media_content_id")).toBe("media-source://media_source/local/.");
+    const call = asked.find((a) => a.type === "call_service")!;
+    expect((call.service_data as Record<string, unknown>).attachments).toEqual([
+      {
+        media_content_id: "media-source://media_source/local/brief.jpg",
+        media_content_type: "image/jpeg",
+      },
+    ]);
+    expect(asked.some((a) => a.type === "media_source/local_source/remove")).toBe(true);
+    expect(m.root.querySelectorAll(".improw")).toHaveLength(2);
+  });
+
+  it("offers no photo to users who are not administrators", async () => {
+    const m = await mount(cfg, opts);
+    m.root.querySelector<HTMLButtonElement>(".importbtn")!.click();
+    await settle(m.el as unknown as { updateComplete: Promise<unknown> });
+    expect(m.root.querySelector(".impfile")).toBeNull();
+  });
+
+  it("says so when the AI fails", async () => {
+    const m = await mount(cfg, opts);
+    const el = m.el as unknown as {
+      hass: { callWS: (msg: Record<string, unknown>) => Promise<unknown> };
+      updateComplete: Promise<unknown>;
+    };
+    el.hass.callWS = async () => {
+      throw new Error("no AI task entity");
+    };
+    m.root.querySelector<HTMLButtonElement>(".importbtn")!.click();
+    await settle(el);
+    const ta = m.root.querySelector<HTMLTextAreaElement>(".imptext")!;
+    ta.value = "Text";
+    ta.dispatchEvent(new Event("input"));
+    await settle(el);
+    m.root.querySelector<HTMLButtonElement>(".impgo")!.click();
+    await settle(el);
+    expect(m.root.querySelector(".imperr")?.textContent).toContain("no AI task entity");
+  });
+});
+
+describe("quick add (quick_add)", () => {
+  const persons = [
+    { name: "Mia", calendar: "calendar.mia" },
+    { name: "Ben", calendar: "calendar.ben" },
+  ];
+  const cfg: Partial<FamilyBoardConfig> = {
+    persons,
+    view: "day",
+    views: ["day"],
+    start_hour: 7,
+    end_hour: 20,
+    quick_add: true,
+  };
+  const opts = {
+    calendars: { "calendar.mia": [], "calendar.ben": [] },
+    writable: ["calendar.mia", "calendar.ben"],
+  };
+  const settle = async (el: { updateComplete: Promise<unknown> }) => {
+    for (let i = 0; i < 4; i++) {
+      await vi.advanceTimersByTimeAsync(0);
+      await el.updateComplete;
+    }
+  };
+  const type = async (m: Awaited<ReturnType<typeof mount>>, text: string) => {
+    (m.root.querySelector(".quickbtn") as HTMLButtonElement).click();
+    await settle(m.el as unknown as { updateComplete: Promise<unknown> });
+    const input = m.root.querySelector<HTMLInputElement>(".quickbar input")!;
+    input.value = text;
+    input.dispatchEvent(new Event("input"));
+    await settle(m.el as unknown as { updateComplete: Promise<unknown> });
+  };
+
+  it("has no button without the option or without a writable calendar", async () => {
+    const off = await mount({ ...cfg, quick_add: false }, opts);
+    expect(off.root.querySelector(".quickbtn")).toBeNull();
+    const ro = await mount(cfg, { calendars: opts.calendars });
+    expect(ro.root.querySelector(".quickbtn")).toBeNull();
+  });
+
+  it("previews what it understood while typing", async () => {
+    const m = await mount(cfg, opts);
+    await type(m, "Ben Fußball Samstag 11 Uhr");
+    expect(m.root.querySelector(".quickpreview")?.textContent).toBe(
+      "Ben · Sa., 12. Sept. · 11:00 · Fußball",
+    );
+  });
+
+  it("opens the new-event dialog filled in, and saves into that person's calendar", async () => {
+    const m = await mount(cfg, opts);
+    await type(m, "Ben Training jeden Dienstag 18 Uhr");
+    m.root
+      .querySelector<HTMLFormElement>(".quickbar")!
+      .dispatchEvent(new Event("submit", { cancelable: true }));
+    await settle(m.el as unknown as { updateComplete: Promise<unknown> });
+    expect(m.root.querySelector(".quickbar")).toBeNull();
+    expect(m.root.querySelector<HTMLInputElement>(".dialog input[type=text]")!.value).toBe(
+      "Training",
+    );
+    m.root.querySelector<HTMLButtonElement>(".dialog button.primary")!.click();
+    await vi.advanceTimersByTimeAsync(0);
+    const create = m.wsCalls.find((c) => c.type === "calendar/event/create") as {
+      entity_id: string;
+      event: Record<string, string>;
+    };
+    expect(create.entity_id).toBe("calendar.ben");
+    expect(create.event.summary).toBe("Training");
+    expect(create.event.rrule).toBe("FREQ=WEEKLY");
+    expect(new Date(create.event.dtstart).getDay()).toBe(2);
+    expect(new Date(create.event.dtstart).getHours()).toBe(18);
+  });
+
+  it("keeps the name in the title when that person has no writable calendar", async () => {
+    const m = await mount(cfg, { ...opts, writable: ["calendar.mia"] });
+    await type(m, "Ben Fußball Samstag 11 Uhr");
+    expect(m.root.querySelector(".quickpreview")?.textContent).toBe(
+      "Mia · Sa., 12. Sept. · 11:00 · Ben Fußball",
+    );
+  });
+
+  it("makes an all-day event when no time is given", async () => {
+    const m = await mount(cfg, opts);
+    await type(m, "Mia Ausflug morgen");
+    m.root
+      .querySelector<HTMLFormElement>(".quickbar")!
+      .dispatchEvent(new Event("submit", { cancelable: true }));
+    await settle(m.el as unknown as { updateComplete: Promise<unknown> });
+    m.root.querySelector<HTMLButtonElement>(".dialog button.primary")!.click();
+    await vi.advanceTimersByTimeAsync(0);
+    const create = m.wsCalls.find((c) => c.type === "calendar/event/create") as {
+      entity_id: string;
+      event: Record<string, string>;
+    };
+    expect(create.entity_id).toBe("calendar.mia");
+    expect(create.event.dtstart).toBe("2026-09-12");
+  });
+});
+
+describe("tasks view (views: tasks)", () => {
+  const cfg: Partial<FamilyBoardConfig> = {
+    view: "tasks",
+    views: ["day", "tasks"],
+    persons: [{ name: "Ben", tasks: "todo.ben" }, { name: "Anna" }],
+  };
+  const todos = {
+    "todo.ben": [
+      { uid: "a", summary: "Zimmer aufräumen", status: "needs_action", due: "2026-09-09" },
+      { uid: "b", summary: "Hausaufgaben", status: "needs_action", due: "2026-09-11" },
+      { uid: "c", summary: "Fahrrad", status: "needs_action", due: "2026-09-14" },
+      { uid: "d", summary: "Irgendwann", status: "needs_action" },
+      { uid: "e", summary: "Erledigt", status: "completed", due: "2026-09-11" },
+    ],
+  };
+  const settle = async (el: { updateComplete: Promise<unknown> }) => {
+    for (let i = 0; i < 4; i++) {
+      await vi.advanceTimersByTimeAsync(0);
+      await el.updateComplete;
+    }
+  };
+
+  it("is not there unless asked for", async () => {
+    const { texts } = await mount({ ...cfg, view: "day", views: undefined }, { todos });
+    expect(texts(".switch button")).not.toContain("Aufgaben");
+  });
+
+  it("shows a column per person with lists, grouped by due date", async () => {
+    const { texts } = await mount(cfg, { todos });
+    expect(texts(".tname")).toEqual(["Ben"]);
+    expect(texts(".tcount")).toEqual(["4 offen"]);
+    expect(texts(".tglabel")).toEqual(["Überfällig", "Heute", "Demnächst", "Ohne Datum"]);
+    expect(texts(".titem .tasktext")).toEqual([
+      "Zimmer aufräumen",
+      "Hausaufgaben",
+      "Fahrrad",
+      "Irgendwann",
+    ]);
+  });
+
+  it("checks off with undo and adds a task", async () => {
+    const m = await mount(cfg, { todos });
+    m.root.querySelector<HTMLButtonElement>(".titem .taskbox.check")!.click();
+    await settle(m.el as unknown as { updateComplete: Promise<unknown> });
+    expect(m.serviceCalls[0].data).toEqual({
+      entity_id: "todo.ben",
+      item: "a",
+      status: "completed",
+    });
+    expect(m.texts(".tglabel")).not.toContain("Überfällig");
+    const input = m.root.querySelector<HTMLInputElement>(".tcol .listform input")!;
+    input.value = "Müll";
+    input.dispatchEvent(new Event("input"));
+    m.root
+      .querySelector<HTMLFormElement>(".tcol .listform")!
+      .dispatchEvent(new Event("submit", { cancelable: true }));
+    await settle(m.el as unknown as { updateComplete: Promise<unknown> });
+    // the list keeps no due dates here, so the task goes in without one
+    expect(m.serviceCalls[m.serviceCalls.length - 1]).toEqual({
+      domain: "todo",
+      service: "add_item",
+      data: { entity_id: "todo.ben", item: "Müll" },
+    });
+  });
+
+  it("says how to start when nobody has a list", async () => {
+    const { text } = await mount({ ...cfg, persons: [{ name: "Anna" }] }, { todos });
+    expect(text()).toContain("Noch keine Aufgabenlisten");
+  });
+});
+
+describe("lists side by side (lists)", () => {
+  const cfg: Partial<FamilyBoardConfig> = {
+    view: "day",
+    views: ["day", "week"],
+    start_hour: 7,
+    end_hour: 20,
+    persons: [{ name: "Anna" }],
+    lists: ["todo.einkauf", "todo.haushalt"],
+  };
+  const todos = {
+    "todo.einkauf": [
+      { uid: "m", summary: "Milch", status: "needs_action" },
+      { uid: "b", summary: "Brot", status: "completed" },
+    ],
+    "todo.haushalt": [{ uid: "g", summary: "Glühbirne Flur", status: "needs_action" }],
+  };
+  const settle = async (el: { updateComplete: Promise<unknown> }) => {
+    for (let i = 0; i < 4; i++) {
+      await vi.advanceTimersByTimeAsync(0);
+      await el.updateComplete;
+    }
+  };
+
+  it("shows each list with its open items only", async () => {
+    const { texts } = await mount(cfg, { todos });
+    expect(texts(".listname")).toEqual(["einkauf", "haushalt"]);
+    expect(texts(".listtext")).toEqual(["Milch", "Glühbirne Flur"]);
+  });
+
+  it("checks an item off with undo and adds a new one", async () => {
+    const { el, root, serviceCalls, texts } = await mount(cfg, { todos });
+    root.querySelector<HTMLButtonElement>(".listitem .taskbox.check")!.click();
+    await settle(el);
+    expect(serviceCalls[0]).toEqual({
+      domain: "todo",
+      service: "update_item",
+      data: { entity_id: "todo.einkauf", item: "m", status: "completed" },
+    });
+    expect(texts(".listtext")).toEqual(["Glühbirne Flur"]);
+    expect(root.querySelector(".toastbtn")).not.toBeNull();
+    const input = root.querySelector<HTMLInputElement>(".listform input")!;
+    input.value = "Äpfel";
+    input.dispatchEvent(new Event("input"));
+    root
+      .querySelector<HTMLFormElement>(".listform")!
+      .dispatchEvent(new Event("submit", { cancelable: true }));
+    await settle(el);
+    expect(serviceCalls).toContainEqual({
+      domain: "todo",
+      service: "add_item",
+      data: { entity_id: "todo.einkauf", item: "Äpfel" },
+    });
+  });
+
+  it("stays away from the week view and from boards without the option", async () => {
+    const week = await mount({ ...cfg, view: "week" }, { todos });
+    expect(week.root.querySelector(".lists")).toBeNull();
+    const none = await mount({ ...cfg, lists: undefined }, { todos });
+    expect(none.root.querySelector(".lists")).toBeNull();
+    expect(none.wsCalls.filter((c) => c.type === "todo/item/list")).toHaveLength(0);
+  });
+});
+
+describe("people who are not here (present_*)", () => {
+  const base: Partial<FamilyBoardConfig> = {
+    view: "day",
+    views: ["day", "week"],
+    start_hour: 7,
+    end_hour: 20,
+  };
+  const offHeads = (root: ShadowRoot) =>
+    [...root.querySelectorAll(".phead")].map((h) => h.classList.contains("off"));
+
+  it("folds a column away while its entity says 'not here', and back when it says 'here'", async () => {
+    const m = await mount(
+      {
+        ...base,
+        persons: [{ name: "Anna" }, { name: "Mia", present_entity: "input_boolean.mia_hier" }],
+      },
+      { states: { "input_boolean.mia_hier": "off" } },
+    );
+    expect(offHeads(m.root)).toEqual([false, true]);
+    const el = m.el as unknown as {
+      hass: { states: Record<string, unknown> };
+      updateComplete: Promise<unknown>;
+    };
+    el.hass = {
+      ...el.hass,
+      states: { ...el.hass.states, "input_boolean.mia_hier": { state: "on", attributes: {} } },
+    };
+    await vi.advanceTimersByTimeAsync(0);
+    await el.updateComplete;
+    expect(offHeads(m.root)).toEqual([false, false]);
+  });
+
+  it("follows a week rhythm and lets a tap bring the column back", async () => {
+    // 2026-09-11 is in the week of Monday 7 Sept; Mia is here in the weeks of 14 and 28 Sept
+    const m = await mount({
+      ...base,
+      persons: [{ name: "Anna" }, { name: "Mia", present_from: "2026-09-14", present_every: 2 }],
+    });
+    expect(offHeads(m.root)).toEqual([false, true]);
+    (m.root.querySelectorAll(".phead")[1] as HTMLElement).click();
+    await vi.advanceTimersByTimeAsync(0);
+    await (m.el as unknown as { updateComplete: Promise<unknown> }).updateComplete;
+    expect(offHeads(m.root)).toEqual([false, false]);
+  });
+
+  it("uses own states for the entity", async () => {
+    const m = await mount(
+      {
+        ...base,
+        persons: [{ name: "Mia", present_entity: "input_select.bei", present_state: ["Papa"] }],
+      },
+      { states: { "input_select.bei": "Mama" } },
+    );
+    expect(offHeads(m.root)).toEqual([true]);
+  });
+});
+
+describe("QR code in the event dialog (event_qr)", () => {
+  const cfg: Partial<FamilyBoardConfig> = {
+    view: "day",
+    views: ["day"],
+    start_hour: 7,
+    end_hour: 20,
+    persons: [{ name: "Anna", calendar: "calendar.anna" }],
+  };
+  const opts = {
+    calendars: { "calendar.anna": [ev("Zahnarzt", "10:00", "11:00", { location: "Hauptstr. 1" })] },
+  };
+  const open = async (m: Awaited<ReturnType<typeof mount>>) => {
+    (m.root.querySelector(".event") as HTMLElement).click();
+    await vi.advanceTimersByTimeAsync(0);
+    await (m.el as unknown as { updateComplete: Promise<unknown> }).updateComplete;
+  };
+
+  it("is not offered unless asked for", async () => {
+    const m = await mount(cfg, opts);
+    await open(m);
+    expect(m.root.querySelector(".dlg-qr")).toBeNull();
+  });
+
+  it("shows the event as a QR code, and the way there when it has a place", async () => {
+    const m = await mount({ ...cfg, event_qr: true }, opts);
+    await open(m);
+    const btns = m.root.querySelectorAll<HTMLButtonElement>(".qrbtns button");
+    expect([...btns].map((b) => b.textContent?.trim())).toEqual([
+      "📱 Aufs Handy",
+      "🧭 Weg dorthin",
+    ]);
+    expect(m.root.querySelector(".qrcode")).toBeNull();
+    btns[0].click();
+    await (m.el as unknown as { updateComplete: Promise<unknown> }).updateComplete;
+    const svg = m.root.querySelector(".qrcode")!;
+    expect(svg.getAttribute("aria-label")).toBe("Aufs Handy");
+    expect(svg.querySelector("path")!.getAttribute("d")!.length).toBeGreaterThan(100);
+    btns[1].click();
+    await (m.el as unknown as { updateComplete: Promise<unknown> }).updateComplete;
+    expect(m.root.querySelector(".qrcode")!.getAttribute("aria-label")).toBe("Weg dorthin");
+  });
+});
+
+describe("own background picture (background_image)", () => {
+  const base: Partial<FamilyBoardConfig> = {
+    view: "day",
+    views: ["day"],
+    persons: [{ name: "Anna" }],
+  };
+  const card = (root: ShadowRoot) => root.querySelector("ha-card") as HTMLElement;
+
+  it("is not there unless asked for", async () => {
+    const { root } = await mount(base);
+    expect(card(root).classList.contains("hasbg")).toBe(false);
+  });
+
+  it("uses a /local/ picture as it is, with the dimming", async () => {
+    const { root } = await mount({
+      ...base,
+      background_image: "/local/wand.jpg",
+      background_dim: 60,
+    });
+    expect(card(root).classList.contains("hasbg")).toBe(true);
+    expect(card(root).getAttribute("style")).toBe(
+      '--fb-bg-image:url("/local/wand.jpg");--fb-bg-dim:60%',
+    );
+  });
+
+  it("resolves a picture from the media folder", async () => {
+    const { root, wsCalls } = await mount({
+      ...base,
+      background_image: "media-source://media_source/local/fotos/garten.jpg",
+    });
+    expect(wsCalls.find((c) => c.type === "media_source/resolve_media")?.media_content_id).toBe(
+      "media-source://media_source/local/fotos/garten.jpg",
+    );
+    expect(card(root).getAttribute("style")).toContain('url("/media/local/garten.jpg?authSig=x")');
+    expect(card(root).getAttribute("style")).toContain("--fb-bg-dim:70%");
+  });
+
+  it("cannot break out of the CSS with a quote in the address", async () => {
+    const { root } = await mount({ ...base, background_image: '/local/a");color:red;("' });
+    expect(card(root).getAttribute("style")).not.toContain('a");');
+  });
+});
+
+describe("simple mode (simple)", () => {
+  const cfg: Partial<FamilyBoardConfig> = {
+    view: "week",
+    views: ["now", "day", "week", "month", "tasks"],
+    start_hour: 7,
+    end_hour: 20,
+    simple: true,
+    show_search: true,
+    quick_add: true,
+    persons: [{ name: "Ben", calendar: "calendar.ben", tasks: "todo.ben" }],
+  };
+  const opts = {
+    calendars: { "calendar.ben": [ev("Fußball", "10:00", "11:00")] },
+    writable: ["calendar.ben"],
+    todos: {
+      "todo.ben": [
+        { uid: "a", summary: "Zähne putzen", status: "needs_action", due: "2026-09-11" },
+      ],
+    },
+  };
+
+  it("keeps to the calm views and starts on one of them", async () => {
+    const { texts, el } = await mount(cfg, opts);
+    expect(texts(".switch button")).toEqual(["Jetzt", "Tag", "Aufgaben"]);
+    expect(el.hasAttribute("simple")).toBe(true);
+  });
+
+  it("lets nobody edit, but everyone tick off, with icons", async () => {
+    const m = await mount({ ...cfg, view: "day" }, opts);
+    const el = m.el as unknown as {
+      hass: Record<string, unknown>;
+      updateComplete: Promise<unknown>;
+    };
+    el.hass = { ...el.hass, user: { is_admin: true } };
+    await vi.advanceTimersByTimeAsync(0);
+    await el.updateComplete;
+    expect(m.root.querySelector(".event.draggable")).toBeNull();
+    expect(m.root.querySelector(".searchbtn, .quickbtn")).toBeNull();
+    expect(m.root.querySelector(".taskbox.check")).not.toBeNull();
+    expect(m.texts(".taskchip").join(" ")).toContain("🦷 Zähne putzen");
+  });
+
+  it("can still turn icons and ticking off down", async () => {
+    const m = await mount({ ...cfg, view: "day", auto_icons: false, task_check: false }, opts);
+    expect(m.root.querySelector(".taskbox.check")).toBeNull();
+    expect(m.texts(".taskchip").join(" ")).not.toContain("🦷");
+  });
+});
+
+describe("lock: only admins change things", () => {
+  const cfg: Partial<FamilyBoardConfig> = {
+    view: "day",
+    views: ["day"],
+    start_hour: 7,
+    end_hour: 20,
+    task_check: true,
+    persons: [{ name: "Anna", calendar: "calendar.anna", tasks: "todo.anna" }],
+  };
+  const opts = {
+    calendars: { "calendar.anna": [ev("Arzt", "10:00", "11:00")] },
+    writable: ["calendar.anna"],
+    todos: {
+      "todo.anna": [{ uid: "t1", summary: "Müll", status: "needs_action", due: "2026-09-11" }],
+    },
+  };
+  const asUser = async (m: Awaited<ReturnType<typeof mount>>, isAdmin: boolean) => {
+    const el = m.el as unknown as {
+      hass: Record<string, unknown>;
+      updateComplete: Promise<unknown>;
+    };
+    el.hass = { ...el.hass, user: { is_admin: isAdmin } };
+    await vi.advanceTimersByTimeAsync(0);
+    await el.updateComplete;
+  };
+
+  it("changes nothing without the option", async () => {
+    const m = await mount(cfg, opts);
+    expect(m.root.querySelector(".event.draggable")).not.toBeNull();
+  });
+
+  it("makes the calendar read-only for a non-admin, but keeps checking off", async () => {
+    const m = await mount({ ...cfg, lock: true }, opts);
+    await asUser(m, false);
+    expect(m.root.querySelector(".event.draggable")).toBeNull();
+    expect(m.root.querySelector(".taskbox.check")).not.toBeNull();
+  });
+
+  it("leaves an admin all rights", async () => {
+    const m = await mount({ ...cfg, lock: true }, opts);
+    await asUser(m, true);
+    expect(m.root.querySelector(".event.draggable")).not.toBeNull();
   });
 });
 
@@ -1583,6 +2501,24 @@ describe("new recurring events", () => {
     // 18 Dec, end of the day in Berlin (CET) = 22:59:59 UTC
     expect(create.event.rrule).toBe("FREQ=WEEKLY;UNTIL=20261218T225959Z");
     expect(create.event.summary).toBe("Fußball");
+  });
+
+  it("offers every second week and saves it as a weekly rule with interval 2", async () => {
+    const { el, q, wsCalls } = await openDialog();
+    const select = q<HTMLSelectElement>(".dialog select");
+    const opt = [...select.options].find((o) => o.value === "BIWEEKLY");
+    expect(opt?.textContent?.trim()).toBe("Alle 2 Wochen");
+    select.value = "BIWEEKLY";
+    select.dispatchEvent(new Event("change"));
+    q<HTMLInputElement>(".dialog input[type=text]").value = "Müll";
+    q<HTMLInputElement>(".dialog input[type=text]").dispatchEvent(new Event("input"));
+    await el.updateComplete;
+    q<HTMLButtonElement>(".dialog button.primary").click();
+    await vi.advanceTimersByTimeAsync(0);
+    const create = wsCalls.find((c) => c.type === "calendar/event/create") as {
+      event: Record<string, string>;
+    };
+    expect(create.event.rrule).toBe("FREQ=WEEKLY;INTERVAL=2");
   });
 
   it("creates a single event when repeat stays on never", async () => {
@@ -2450,6 +3386,47 @@ describe("companion app: pin board, status, pings, wall messages, ride push", ()
     });
     const spans = [...root.querySelectorAll<HTMLElement>(".tlpresence span")];
     expect(spans.map((s) => s.title)).toEqual(["zuhause 00:00–07:52", "Schule 07:52–10:20"]);
+  });
+
+  it("shows 🔕 while the phone is on do-not-disturb and sends quietly – an urgent topic still rings", async () => {
+    const { el, root, texts, serviceCalls } = await mount(
+      {
+        persons: [
+          {
+            name: "Ben",
+            person: "person.ben",
+            calendar: "calendar.ben",
+            notify: "mobile_app_bens_pixel",
+            dnd_entity: "sensor.bens_pixel_do_not_disturb_sensor",
+          },
+        ],
+        ping_topics: ["🍽️ Essen ist fertig", "! 🆘 Bitte sofort melden"],
+        ...now,
+      },
+      {
+        calendars: { "calendar.ben": [] },
+        services: { notify: { mobile_app_bens_pixel: {} } },
+        states: {
+          "person.ben": "home",
+          "sensor.bens_pixel_do_not_disturb_sensor": "priority_only",
+        },
+      },
+    );
+    expect(root.textContent).toContain("🔕 Nicht stören");
+    root.querySelector<HTMLButtonElement>(".pingbtn")!.click();
+    await settle(el);
+    expect(texts(".pingnote")[0]).toContain("Ben hat „Nicht stören“ an");
+    expect(texts(".pingtopic")[1]).toBe("🆘 Bitte sofort melden klingelt auch bei „Nicht stören“");
+    root.querySelectorAll<HTMLButtonElement>(".pingtopic")[0].click();
+    await settle(el);
+    expect((serviceCalls[0].data.data as Record<string, unknown>).push).toEqual({
+      "interruption-level": "passive",
+    });
+    root.querySelector<HTMLButtonElement>(".pingbtn")!.click();
+    await settle(el);
+    root.querySelectorAll<HTMLButtonElement>(".pingtopic")[1].click();
+    await settle(el);
+    expect((serviceCalls[1].data.data as Record<string, unknown>).channel).toBe("alarm_stream");
   });
 
   it("sends a ping to the phone found through the person, with answers when it asks", async () => {

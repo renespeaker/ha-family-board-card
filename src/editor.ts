@@ -10,6 +10,7 @@ interface PersonConfig {
   title_prefix?: string | string[];
   claim_prefix?: string | string[];
   name?: string;
+  tasks?: string | string[];
   person?: string;
   calendar?: string | string[];
   color?: string;
@@ -18,9 +19,10 @@ interface PersonConfig {
   driver?: boolean;
   notify?: string;
   eta?: string;
+  dnd_entity?: string;
 }
 
-const VIEW_VALUES = ["now", "day", "timeline", "week", "month", "agenda"];
+const VIEW_VALUES = ["now", "day", "timeline", "week", "month", "agenda", "tasks"];
 /** What the card shows when `views` is unset ("now" is opt-in). */
 const DEFAULT_VIEWS = ["day", "timeline", "week", "month", "agenda"];
 
@@ -35,6 +37,17 @@ const PERSON_SCHEMA = [
   { name: "color", selector: { text: {} } },
   { name: "hidden", selector: { boolean: {} } },
   { name: "driver", selector: { boolean: {} } },
+  {
+    name: "dnd_entity",
+    selector: { entity: { filter: [{ domain: "sensor" }, { domain: "binary_sensor" }] } },
+  },
+  { name: "present_entity", selector: { entity: {} } },
+  { name: "present_state", selector: { text: { multiple: true } } },
+  { name: "present_from", selector: { date: {} } },
+  {
+    name: "present_every",
+    selector: { number: { min: 1, max: 8, step: 1, mode: "box" } },
+  },
 ];
 const TASKS_FIELD = {
   name: "tasks",
@@ -136,6 +149,9 @@ export class FamilyBoardCardEditor extends LitElement implements LovelaceCardEdi
     const hasDay = views.includes("day");
     const hasTimeline = views.includes("timeline");
     const hasWeek = views.includes("week");
+    const hasTasks = (this._persons ?? []).some((p) =>
+      Array.isArray(p.tasks) ? p.tasks.length > 0 : !!p.tasks,
+    );
 
     const layout: unknown[] = [];
     if (hasDay || hasTimeline) {
@@ -188,6 +204,7 @@ export class FamilyBoardCardEditor extends LitElement implements LovelaceCardEdi
         selector: { number: { min: 0, max: 60, step: 1, mode: "box", unit_of_measurement: "min" } },
       },
       { name: "scroll_to_now", selector: { boolean: {} } },
+      { name: "lock", selector: { boolean: {} } },
       { name: "swipe", selector: { boolean: {} } },
       { name: "night_start", selector: { time: {} } },
       { name: "night_end", selector: { time: {} } },
@@ -224,6 +241,16 @@ export class FamilyBoardCardEditor extends LitElement implements LovelaceCardEdi
         name: "family_calendars",
         selector: { entity: { filter: { domain: "calendar" }, multiple: true } },
       },
+      {
+        name: "meal_calendars",
+        selector: { entity: { filter: { domain: "calendar" }, multiple: true } },
+      },
+      ...(cfg.meal_calendars
+        ? [
+            { name: "shopping_list", selector: { entity: { filter: { domain: "todo" } } } },
+            { name: "mealie_entry", selector: { config_entry: { integration: "mealie" } } },
+          ]
+        : []),
       ...(views.includes("now")
         ? [{ name: "countdowns", selector: { text: { multiple: true } } }]
         : []),
@@ -309,7 +336,18 @@ export class FamilyBoardCardEditor extends LitElement implements LovelaceCardEdi
       ]),
       group(this._t("g_looks"), "mdi:palette", [
         { name: "show_focus", selector: { boolean: {} } },
+        { name: "simple", selector: { boolean: {} } },
         { name: "show_search", selector: { boolean: {} } },
+        { name: "event_qr", selector: { boolean: {} } },
+        { name: "quick_add", selector: { boolean: {} } },
+        { name: "ai_import", selector: { entity: { filter: { domain: "ai_task" } } } },
+        // checking off and the overdue count only mean something with task lists
+        ...(hasTasks
+          ? [
+              { name: "task_check", selector: { boolean: {} } },
+              { name: "show_overdue", selector: { boolean: {} } },
+            ]
+          : []),
         { name: "show_alerts", selector: { boolean: {} } },
         {
           name: "late_warning",
@@ -375,6 +413,7 @@ export class FamilyBoardCardEditor extends LitElement implements LovelaceCardEdi
       group(this._t("g_kiosk"), "mdi:tablet-dashboard", extras),
       group(this._t("g_phone"), "mdi:cellphone-message", [
         { name: "pinboard", selector: { entity: { filter: { domain: "todo" } } } },
+        { name: "lists", selector: { entity: { filter: { domain: "todo" }, multiple: true } } },
         { name: "message_entity", selector: { entity: { filter: { domain: "input_text" } } } },
         ...(cfg.message_entity
           ? [
@@ -696,6 +735,42 @@ export class FamilyBoardCardEditor extends LitElement implements LovelaceCardEdi
         "#1c1c1e",
         "#0f172a",
       ])}
+      <ha-form
+        class="bg-image"
+        .hass=${this.hass}
+        .data=${{
+          background_image: this._config.background_image ?? "",
+          background_dim: this._config.background_dim ?? 70,
+        }}
+        .schema=${[
+          { name: "background_image", selector: { text: {} } },
+          ...(this._config.background_image
+            ? [
+                {
+                  name: "background_dim",
+                  selector: {
+                    number: { min: 0, max: 95, step: 5, mode: "slider", unit_of_measurement: "%" },
+                  },
+                },
+              ]
+            : []),
+        ]}
+        .computeLabel=${this._label}
+        .computeHelper=${this._helper}
+        @value-changed=${(e: CustomEvent) => {
+          const v = e.detail.value as { background_image?: string; background_dim?: number };
+          const cfg = { ...this._config, persons: this._persons } as Record<string, unknown>;
+          const img = v.background_image?.trim();
+          if (img) {
+            cfg.background_image = img;
+            cfg.background_dim = v.background_dim;
+          } else {
+            delete cfg.background_image;
+            delete cfg.background_dim;
+          }
+          this._emit(cfg as unknown as FamilyBoardConfig);
+        }}
+      ></ha-form>
       <div class="hint">${this._t("look_hint")}</div>
     `;
   }

@@ -709,7 +709,10 @@ for (const [dark, width] of [
   const name = `${width}px${dark ? ", dunkel" : ""}`;
   const { page, errors } = await open({ view: "agenda", dark, width, extra: "&search=1" });
   const shadow = (sel) =>
-    page.evaluateHandle((s) => document.querySelector("family-board-card").shadowRoot.querySelector(s), sel);
+    page.evaluateHandle(
+      (s) => document.querySelector("family-board-card").shadowRoot.querySelector(s),
+      sel,
+    );
   await (await shadow(".searchbtn")).asElement().click();
   await page.waitForTimeout(100);
   const focused = await page.evaluate(
@@ -725,7 +728,11 @@ for (const [dark, width] of [
       count: root.querySelector(".searchcount")?.textContent?.trim(),
     };
   });
-  check(`Suche: findet nur Passendes (${name})`, r.rows >= 1 && /Treffer/.test(r.count ?? ""), JSON.stringify(r));
+  check(
+    `Suche: findet nur Passendes (${name})`,
+    r.rows >= 1 && /Treffer/.test(r.count ?? ""),
+    JSON.stringify(r),
+  );
   const found = await axe(page, null, { rules: { "color-contrast": { enabled: false } } });
   check(`axe: Suche ohne Barrierefreiheits-Fehler (${name})`, found.length === 0, found.join(", "));
   const contrast = await axe(
@@ -743,10 +750,263 @@ for (const [dark, width] of [
   await page.waitForTimeout(100);
   const after = await page.evaluate(() => {
     const root = document.querySelector("family-board-card").shadowRoot;
-    return { bar: !!root.querySelector(".searchbar"), rows: root.querySelectorAll(".agenda-row").length };
+    return {
+      bar: !!root.querySelector(".searchbar"),
+      rows: root.querySelectorAll(".agenda-row").length,
+    };
   });
-  check(`Suche: Escape schließt und zeigt wieder alles (${name})`, !after.bar && after.rows > r.rows, JSON.stringify(after));
+  check(
+    `Suche: Escape schließt und zeigt wieder alles (${name})`,
+    !after.bar && after.rows > r.rows,
+    JSON.stringify(after),
+  );
   check(`keine Konsolenfehler (Suche, ${name})`, errors.length === 0, errors.join(" | "));
+  await page.close();
+}
+
+/* --- tasks: check off on the board, undo, overdue counter ------------- */
+for (const [view, dark, width] of [
+  ["day", false, 1400],
+  ["day", true, 1400],
+  ["agenda", false, 400],
+]) {
+  const name = `${view}, ${width}px${dark ? ", dunkel" : ""}`;
+  const { page, errors } = await open({ view, dark, width, extra: "&tasks=1" });
+  const state = () =>
+    page.evaluate(() => {
+      const r = document.querySelector("family-board-card").shadowRoot;
+      return {
+        boxes: r.querySelectorAll(".taskchip .taskbox.check, .agenda-row .taskbox.check").length,
+        pill: r.querySelector(".overdue-pill")?.textContent?.trim() ?? "",
+        toast: r.querySelector(".toast")?.textContent?.trim() ?? "",
+      };
+    });
+  const before = await state();
+  check(
+    `Aufgaben: Kästchen und Zähler da (${name})`,
+    before.boxes === 4 && /1 überfällig/.test(before.pill),
+    JSON.stringify(before),
+  );
+  const found = await axe(page, null, { rules: { "color-contrast": { enabled: false } } });
+  check(
+    `axe: Aufgaben ohne Barrierefreiheits-Fehler (${name})`,
+    found.length === 0,
+    found.join(", "),
+  );
+  const contrast = await axe(
+    page,
+    { include: [{ fromShadowDom: ["family-board-card", ".overdue-pill"] }] },
+    { runOnly: ["color-contrast"] },
+  );
+  check(
+    `Kontrast ausreichend: Zähler überfällig (${name})`,
+    contrast.length === 0,
+    contrast.join(", "),
+  );
+  // keyboard: Tab onto the first box, Space checks it off
+  await page.evaluate(() =>
+    document.querySelector("family-board-card").shadowRoot.querySelector(".taskbox.check").focus(),
+  );
+  await page.keyboard.press("Space");
+  await page.waitForTimeout(150);
+  const after = await state();
+  check(
+    `Aufgaben: Leertaste hakt ab, Toast bietet Rückgängig (${name})`,
+    after.boxes === 3 && /Rückgängig/.test(after.toast),
+    JSON.stringify(after),
+  );
+  const box = await page.evaluate(() => {
+    const b = document
+      .querySelector("family-board-card")
+      .shadowRoot.querySelector(".taskbox.check");
+    const r = b.getBoundingClientRect();
+    return Math.round(Math.min(r.width, r.height));
+  });
+  check(`Aufgaben: Kästchen groß genug zum Tippen (${name})`, box >= 18, `${box}px`);
+  const bleed = await page.evaluate(() => {
+    const el = document.querySelector("family-board-card");
+    return el.scrollWidth - el.clientWidth;
+  });
+  check(`Aufgaben laufen bei ${width}px nicht seitlich aus`, bleed <= 0, `${bleed}px`);
+  check(`keine Konsolenfehler (Aufgaben, ${name})`, errors.length === 0, errors.join(" | "));
+  await page.close();
+}
+
+/* --- simple mode -------------------------------------------------------- */
+for (const [view, dark, width] of [
+  ["day", false, 1400],
+  ["day", true, 1400],
+  ["tasks", false, 400],
+]) {
+  const name = `${view}, ${width}px${dark ? ", dunkel" : ""}`;
+  const { page, errors } = await open({
+    view,
+    dark,
+    width,
+    writable: true,
+    extra: "&tasks=1&simple=1",
+  });
+  const r = await page.evaluate(() => {
+    const root = document.querySelector("family-board-card").shadowRoot;
+    return {
+      tabs: [...root.querySelectorAll(".switch button")].map((b) => b.textContent.trim()),
+      edit: !!root.querySelector(".event.draggable, .quickbtn"),
+      boxes: root.querySelectorAll(".taskbox.check").length,
+    };
+  });
+  check(
+    `Einfacher Modus: ruhige Ansichten, nichts bearbeitbar, Kästchen da (${name})`,
+    r.tabs.join() === "Jetzt,Tag,Aufgaben" && !r.edit && r.boxes > 0,
+    JSON.stringify(r),
+  );
+  const found = await axe(page, null, { rules: { "color-contrast": { enabled: false } } });
+  check(`axe: einfacher Modus ohne Fehler (${name})`, found.length === 0, found.join(", "));
+  const bleed = await page.evaluate(() => {
+    const el = document.querySelector("family-board-card");
+    return el.scrollWidth - el.clientWidth;
+  });
+  check(`Einfacher Modus läuft bei ${width}px nicht seitlich aus`, bleed <= 0, `${bleed}px`);
+  check(`keine Konsolenfehler (einfacher Modus, ${name})`, errors.length === 0, errors.join(" | "));
+  await page.close();
+}
+
+/* --- tasks view ------------------------------------------------------- */
+for (const [dark, width] of [
+  [false, 1400],
+  [true, 1400],
+  [false, 400],
+]) {
+  const name = `${width}px${dark ? ", dunkel" : ""}`;
+  const { page, errors } = await open({ view: "tasks", dark, width, extra: "&tasks=1" });
+  const r = await page.evaluate(() => {
+    const root = document.querySelector("family-board-card").shadowRoot;
+    return {
+      cols: root.querySelectorAll(".tcol").length,
+      items: root.querySelectorAll(".titem").length,
+    };
+  });
+  check(
+    `Aufgaben-Ansicht: Spalten und Aufgaben (${name})`,
+    r.cols === 2 && r.items === 4,
+    JSON.stringify(r),
+  );
+  const found = await axe(page, null, { rules: { "color-contrast": { enabled: false } } });
+  check(`axe: Aufgaben-Ansicht ohne Fehler (${name})`, found.length === 0, found.join(", "));
+  const contrast = await axe(
+    page,
+    { include: [{ fromShadowDom: ["family-board-card", ".tasksview"] }] },
+    { runOnly: ["color-contrast"] },
+  );
+  check(
+    `Kontrast ausreichend: Aufgaben-Ansicht (${name})`,
+    contrast.length === 0,
+    contrast.join(", "),
+  );
+  const bleed = await page.evaluate(() => {
+    const el = document.querySelector("family-board-card");
+    return el.scrollWidth - el.clientWidth;
+  });
+  check(`Aufgaben-Ansicht läuft bei ${width}px nicht seitlich aus`, bleed <= 0, `${bleed}px`);
+  check(
+    `keine Konsolenfehler (Aufgaben-Ansicht, ${name})`,
+    errors.length === 0,
+    errors.join(" | "),
+  );
+  await page.close();
+}
+
+/* --- lists, meal plan and quick add (day view, writable) ------------- */
+for (const [dark, width] of [
+  [false, 1400],
+  [true, 1400],
+  [false, 400],
+]) {
+  const name = `${width}px${dark ? ", dunkel" : ""}`;
+  const { page, errors } = await open({
+    view: "day",
+    dark,
+    width,
+    writable: true,
+    extra: "&tasks=1",
+  });
+  const root = (fn) => page.evaluate(fn);
+  const lists = await root(
+    () => document.querySelector("family-board-card").shadowRoot.querySelectorAll(".list").length,
+  );
+  check(`Listen nebeneinander da (${name})`, lists === 2, String(lists));
+  const contrastL = await axe(
+    page,
+    { include: [{ fromShadowDom: ["family-board-card", ".lists"] }] },
+    { runOnly: ["color-contrast"] },
+  );
+  check(`Kontrast ausreichend: Listen (${name})`, contrastL.length === 0, contrastL.join(", "));
+  // meal dialog
+  await root(() =>
+    document
+      .querySelector("family-board-card")
+      .shadowRoot.querySelector("button.famchip.meal")
+      .click(),
+  );
+  await page.waitForTimeout(150);
+  const meal = await root(() => {
+    const r = document.querySelector("family-board-card").shadowRoot;
+    return {
+      items: r.querySelectorAll(".mealing li").length,
+      shop: !!r.querySelector(".mealshop"),
+    };
+  });
+  check(
+    `Essen: Zutaten und Einkaufsknopf (${name})`,
+    meal.items === 3 && meal.shop,
+    JSON.stringify(meal),
+  );
+  const foundM = await axe(page, null, { rules: { "color-contrast": { enabled: false } } });
+  check(`axe: Essens-Dialog ohne Fehler (${name})`, foundM.length === 0, foundM.join(", "));
+  await page.keyboard.press("Escape");
+  await root(() => {
+    const r = document.querySelector("family-board-card").shadowRoot;
+    r.querySelector(".mealmenu .pingcancel")?.click();
+  });
+  await page.waitForTimeout(100);
+  // quick add
+  await root(() =>
+    document.querySelector("family-board-card").shadowRoot.querySelector(".quickbtn").click(),
+  );
+  await page.waitForTimeout(100);
+  await page.keyboard.type("Anna Fußball Samstag 11 Uhr");
+  await page.waitForTimeout(100);
+  const prev = await root(() =>
+    document
+      .querySelector("family-board-card")
+      .shadowRoot.querySelector(".quickpreview")
+      ?.textContent?.trim(),
+  );
+  check(
+    `Termin per Satz: Vorschau (${name})`,
+    /Anna · .* · 11:00 · Fußball/.test(prev ?? ""),
+    prev,
+  );
+  const foundQ = await axe(page, null, { rules: { "color-contrast": { enabled: false } } });
+  check(`axe: Satz-Eingabe ohne Fehler (${name})`, foundQ.length === 0, foundQ.join(", "));
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(150);
+  const dlg = await root(
+    () =>
+      document
+        .querySelector("family-board-card")
+        .shadowRoot.querySelector(".dialog input[type=text]")?.value,
+  );
+  check(`Termin per Satz: Enter öffnet den ausgefüllten Dialog (${name})`, dlg === "Fußball", dlg);
+  const bleed = await page.evaluate(() => {
+    const el = document.querySelector("family-board-card");
+    return el.scrollWidth - el.clientWidth;
+  });
+  check(`Listen/Essen laufen bei ${width}px nicht seitlich aus`, bleed <= 0, `${bleed}px`);
+  check(
+    `keine Konsolenfehler (Listen/Essen/Satz, ${name})`,
+    errors.length === 0,
+    errors.join(" | "),
+  );
   await page.close();
 }
 

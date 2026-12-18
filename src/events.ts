@@ -47,17 +47,18 @@ export function liveToApiEvent(ev: any): any {
   };
 }
 
-export type RepeatFreq = "" | "DAILY" | "WEEKLY" | "MONTHLY" | "YEARLY";
+export type RepeatFreq = "" | "DAILY" | "WEEKLY" | "BIWEEKLY" | "MONTHLY" | "YEARLY";
 
 /**
  * RRULE for a new series: "FREQ=WEEKLY", optionally ending on `until`
+ * ("BIWEEKLY" is every second week: FREQ=WEEKLY;INTERVAL=2)
  * (a local date, "YYYY-MM-DD", inclusive). RFC 5545 wants UNTIL in the same
  * kind as the start: a plain date for all-day events, otherwise a UTC moment -
  * here the end of that local day, so the last occurrence that day still counts.
  */
 export function buildRrule(freq: RepeatFreq, until: string, allDay: boolean): string {
   if (!freq) return "";
-  let rule = `FREQ=${freq}`;
+  let rule = freq === "BIWEEKLY" ? "FREQ=WEEKLY;INTERVAL=2" : `FREQ=${freq}`;
   if (until) {
     if (allDay) {
       rule += `;UNTIL=${until.replace(/-/g, "")}`;
@@ -727,4 +728,446 @@ export function matchesQuery(query: string, texts: Array<string | undefined>): b
   if (!words.length) return true;
   const hay = foldFlag(texts.filter(Boolean).join(" \n "));
   return words.every((w) => hay.includes(w));
+}
+
+/* ---- quick add: "Ben Fußball Samstag 11 Uhr" ------------------------- */
+
+export interface QuickAdd {
+  /** Index into `names` of the first person mentioned, if any. */
+  person?: number;
+  title: string;
+  /** The day, at midnight; undefined when the sentence names none. */
+  date?: Date;
+  /** Start in wall-clock minutes; undefined = all-day. */
+  startMin?: number;
+  repeat: RepeatFreq;
+}
+
+const QA_WEEKDAYS: Array<[RegExp, number]> = [
+  [/^(sonntag|sonntags|so|sunday|sundays|sun)$/, 0],
+  [/^(montag|montags|mo|monday|mondays|mon)$/, 1],
+  [/^(dienstag|dienstags|di|tuesday|tuesdays|tue|tues)$/, 2],
+  [/^(mittwoch|mittwochs|mi|wednesday|wednesdays|wed)$/, 3],
+  [/^(donnerstag|donnerstags|do|thursday|thursdays|thu|thurs)$/, 4],
+  [/^(freitag|freitags|fr|friday|fridays|fri)$/, 5],
+  [/^(samstag|samstags|sa|sonnabend|saturday|saturdays|sat)$/, 6],
+];
+/** Short forms ("so", "do", "mo") are ordinary words too; only count them after "am"/"on"/"jeden". */
+const QA_SHORT = new Set([
+  "so",
+  "mo",
+  "di",
+  "mi",
+  "do",
+  "fr",
+  "sa",
+  "sun",
+  "mon",
+  "tue",
+  "wed",
+  "thu",
+  "fri",
+  "sat",
+]);
+const QA_FILLER = new Set([
+  "um",
+  "am",
+  "an",
+  "ab",
+  "at",
+  "on",
+  "the",
+  "der",
+  "den",
+  "die",
+  "das",
+  "von",
+  "from",
+  "for",
+]);
+
+function qaWeekday(word: string): number | undefined {
+  for (const [re, d] of QA_WEEKDAYS) if (re.test(word)) return d;
+  return undefined;
+}
+
+/**
+ * Read a short sentence into a new event: a person from `names`, a day
+ * (heute / morgen / übermorgen, today / tomorrow, a weekday, "8.1." or
+ * "2027-01-08"), a time ("11 Uhr", "11:30", "3pm", "15h") and a repeat
+ * ("jeden Dienstag", "alle 2 Wochen", "täglich", "every other week" …).
+ * Whatever is left is the title. Pure: `now` decides what "morgen" means.
+ * German and English words; nothing leaves the board.
+ */
+export function parseQuickAdd(text: string, names: string[], now: Date): QuickAdd {
+  const today = new Date(now);
+  today.setHours(0, 0, 0, 0);
+  const out: QuickAdd = { title: "", repeat: "" };
+  // tokens keep their original spelling for the title; matching uses the folded form
+  const toks = text.trim().split(/\s+/).filter(Boolean);
+  const fold = (w: string) => foldFlag(w).replace(/[.,;:!?]+$/, "");
+  const drop = new Set<number>();
+
+  // people: the first name mentioned decides the column. In "Lina und Zoé
+  // Kino" the "und" goes and the second name stays in the title ("Zoé Kino").
+  const folded = names.map((n) => foldFlag(n.trim()));
+  for (let i = 0; i < toks.length && out.person === undefined; i++) {
+    const k = folded.findIndex((n) => n && n === fold(toks[i]).replace(/['’]s$/, ""));
+    if (k < 0) continue;
+    out.person = k;
+    drop.add(i);
+    if (/^(und|and|&|\+)$/.test(fold(toks[i + 1] ?? ""))) drop.add(i + 1);
+  }
+
+  const take = (i: number, n = 1) => {
+    for (let k = 0; k < n; k++) drop.add(i + k);
+  };
+  let weekday: number | undefined;
+  let next = false;
+
+  for (let i = 0; i < toks.length; i++) {
+    if (drop.has(i) || !toks[i]) continue;
+    const w = fold(toks[i]);
+    const w1 = toks[i + 1] ? fold(toks[i + 1]) : "";
+    const w2 = toks[i + 2] ? fold(toks[i + 2]) : "";
+
+    // repeat
+    if (
+      (w === "alle" || w === "every") &&
+      /^(2|zwei|two)$/.test(w1) &&
+      /^(wochen|weeks)$/.test(w2)
+    ) {
+      out.repeat = "BIWEEKLY";
+      take(i, 3);
+      continue;
+    }
+    if (w === "every" && w1 === "other" && w2 === "week") {
+      out.repeat = "BIWEEKLY";
+      take(i, 3);
+      continue;
+    }
+    if (w === "alle" && w1 === "14" && w2 === "tage") {
+      out.repeat = "BIWEEKLY";
+      take(i, 3);
+      continue;
+    }
+    if (
+      /^(taglich|daily)$/.test(w) ||
+      ((w === "jeden" || w === "every") && /^(tag|day)$/.test(w1))
+    ) {
+      out.repeat = "DAILY";
+      take(i, w === "jeden" || w === "every" ? 2 : 1);
+      continue;
+    }
+    if (
+      /^(wochentlich|weekly)$/.test(w) ||
+      ((w === "jede" || w === "every") && /^(woche|week)$/.test(w1))
+    ) {
+      out.repeat = "WEEKLY";
+      take(i, w === "jede" || w === "every" ? 2 : 1);
+      continue;
+    }
+    if (
+      /^(monatlich|monthly)$/.test(w) ||
+      ((w === "jeden" || w === "every") && /^(monat|month)$/.test(w1))
+    ) {
+      out.repeat = "MONTHLY";
+      take(i, w === "jeden" || w === "every" ? 2 : 1);
+      continue;
+    }
+    if (
+      /^(jahrlich|yearly|annually)$/.test(w) ||
+      ((w === "jedes" || w === "every") && /^(jahr|year)$/.test(w1))
+    ) {
+      out.repeat = "YEARLY";
+      take(i, w === "jedes" || w === "every" ? 2 : 1);
+      continue;
+    }
+    if ((w === "jeden" || w === "every") && qaWeekday(w1) !== undefined) {
+      if (out.repeat === "") out.repeat = "WEEKLY";
+      weekday = qaWeekday(w1);
+      take(i, 2);
+      continue;
+    }
+    // "dienstags" alone also means every Tuesday
+    if (/^(montags|dienstags|mittwochs|donnerstags|freitags|samstags|sonntags)$/.test(w)) {
+      if (out.repeat === "") out.repeat = "WEEKLY";
+      weekday = qaWeekday(w);
+      take(i);
+      continue;
+    }
+
+    // day
+    if (w === "heute" || w === "today") {
+      out.date = new Date(today);
+      take(i);
+      continue;
+    }
+    if (w === "ubermorgen" || (w === "day" && w1 === "after" && w2 === "tomorrow")) {
+      out.date = addDays(today, 2);
+      take(i, w === "day" ? 3 : 1);
+      continue;
+    }
+    if (w === "morgen" || w === "tomorrow") {
+      // "morgen früh" is still tomorrow
+      out.date = addDays(today, 1);
+      take(i);
+      continue;
+    }
+    if (
+      (w === "nachsten" || w === "nachste" || w === "next" || w === "kommenden") &&
+      qaWeekday(w1) !== undefined
+    ) {
+      weekday = qaWeekday(w1);
+      next = true;
+      take(i, 2);
+      continue;
+    }
+    const wd = qaWeekday(w);
+    const prev = i > 0 ? fold(toks[i - 1]) : "";
+    if (wd !== undefined && (!QA_SHORT.has(w) || prev === "am" || prev === "on")) {
+      weekday = wd;
+      take(i);
+      continue;
+    }
+    let m = w.match(/^(\d{1,2})\.(\d{1,2})\.?(\d{2,4})?$/);
+    if (m) {
+      const y = m[3]
+        ? m[3].length === 2
+          ? 2000 + Number(m[3])
+          : Number(m[3])
+        : today.getFullYear();
+      let d = new Date(y, Number(m[2]) - 1, Number(m[1]));
+      if (!m[3] && d < today) d = new Date(y + 1, Number(m[2]) - 1, Number(m[1]));
+      if (d.getMonth() === Number(m[2]) - 1) {
+        out.date = d;
+        take(i);
+        continue;
+      }
+    }
+    m = w.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (m) {
+      out.date = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+      take(i);
+      continue;
+    }
+
+    // time
+    m = w.match(/^(\d{1,2})(?:[:.](\d{2}))?(am|pm|h)?$/);
+    const unit = w1 === "uhr" || w1 === "h" || w1 === "am" || w1 === "pm" || w1 === "o'clock";
+    if (m && (m[2] || m[3] || unit || prev === "um" || prev === "at")) {
+      let h = Number(m[1]);
+      const min = Number(m[2] ?? 0);
+      const ampm = m[3] === "am" || m[3] === "pm" ? m[3] : w1 === "am" || w1 === "pm" ? w1 : "";
+      if (ampm === "pm" && h < 12) h += 12;
+      if (ampm === "am" && h === 12) h = 0;
+      if (h < 24 && min < 60) {
+        out.startMin = h * 60 + min;
+        take(i, unit ? 2 : 1);
+        continue;
+      }
+    }
+  }
+
+  if (weekday !== undefined && !out.date) {
+    let ahead = (weekday - today.getDay() + 7) % 7;
+    if (next && ahead === 0) ahead = 7;
+    out.date = addDays(today, ahead);
+  }
+  if (!out.date && (out.startMin !== undefined || out.repeat)) out.date = new Date(today);
+
+  const rest = toks.filter((t, i) => t && !drop.has(i));
+  // filler words at the edges ("um", "am", "at") are left-overs, not title
+  while (rest.length && QA_FILLER.has(fold(rest[rest.length - 1]))) rest.pop();
+  while (rest.length && QA_FILLER.has(fold(rest[0]))) rest.shift();
+  out.title = rest
+    .filter(
+      (t, i, a) =>
+        !(QA_FILLER.has(fold(t)) && i > 0 && i < a.length - 1 && /^(um|at|ab)$/.test(fold(t))),
+    )
+    .join(" ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (out.title) out.title = out.title[0].toUpperCase() + out.title.slice(1);
+  return out;
+}
+
+/**
+ * Ingredients from a meal's description: the bullet lines ("- 500 g Mehl",
+ * "• Eier"), or every line after a "Zutaten:" / "Ingredients:" heading up to
+ * the next empty line. Plain prose without either gives nothing - a recipe
+ * description is not a shopping list.
+ */
+export function ingredientLines(description: string | undefined): string[] {
+  if (!description) return [];
+  const lines = description.split(/\r?\n/).map((l) => l.trim());
+  const out: string[] = [];
+  let inList = false;
+  for (const line of lines) {
+    if (/^(zutaten|ingredients|einkauf|shopping)\s*:?\s*$/i.test(line)) {
+      inList = true;
+      continue;
+    }
+    const bullet = line.match(/^(?:[-*•–·]|\d+[.)])\s+(.+)$/);
+    if (bullet) {
+      out.push(bullet[1].trim());
+      continue;
+    }
+    if (!line) {
+      inList = false;
+      continue;
+    }
+    if (inList) out.push(line);
+  }
+  return out.filter(Boolean);
+}
+
+/** One event the AI found in a letter, checked and ready to show. */
+export interface FoundEvent {
+  title: string;
+  /** Day at midnight. */
+  date: Date;
+  /** Wall-clock minutes; both undefined = all-day. */
+  startMin?: number;
+  endMin?: number;
+  /** A name as the letter (or the model) gave it; matched to a person later. */
+  person?: string;
+}
+
+const hhmm = (v: unknown): number | undefined => {
+  const m = typeof v === "string" ? v.trim().match(/^(\d{1,2})[:.](\d{2})$/) : null;
+  if (!m) return undefined;
+  const h = Number(m[1]);
+  const min = Number(m[2]);
+  return h < 24 && min < 60 ? h * 60 + min : undefined;
+};
+
+/**
+ * The events in an AI answer. The model is asked for a JSON array of
+ * {title, date "YYYY-MM-DD", start "HH:MM", end "HH:MM", person}; it may wrap
+ * it in prose or a code fence, hand over an object with an "events" list, or
+ * get a field wrong. Anything that is not a real date or has no title is
+ * dropped - the family checks the rest before anything is saved.
+ */
+export function parseAiEvents(answer: unknown): FoundEvent[] {
+  let data: unknown = answer;
+  if (typeof data === "string") {
+    const s = data;
+    const a = s.indexOf("[");
+    const b = s.lastIndexOf("]");
+    const o = s.indexOf("{");
+    const c = s.lastIndexOf("}");
+    const tryParse = (t: string) => {
+      try {
+        return JSON.parse(t);
+      } catch (_e) {
+        return undefined;
+      }
+    };
+    data =
+      (a >= 0 && b > a ? tryParse(s.slice(a, b + 1)) : undefined) ??
+      (o >= 0 && c > o ? tryParse(s.slice(o, c + 1)) : undefined);
+  }
+  if (data && !Array.isArray(data) && typeof data === "object") {
+    const inner = (data as Record<string, unknown>).events;
+    if (typeof inner === "string") return parseAiEvents(inner);
+    data = inner;
+  }
+  if (!Array.isArray(data)) return [];
+  const out: FoundEvent[] = [];
+  for (const item of data) {
+    if (!item || typeof item !== "object") continue;
+    const r = item as Record<string, unknown>;
+    const title = String(r.title ?? r.summary ?? "").trim();
+    const m = typeof r.date === "string" ? r.date.trim().match(/^(\d{4})-(\d{2})-(\d{2})/) : null;
+    if (!title || !m) continue;
+    const date = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+    if (date.getMonth() !== Number(m[2]) - 1) continue; // 31 February
+    const startMin = hhmm(r.start ?? r.time);
+    let endMin = startMin === undefined ? undefined : hhmm(r.end);
+    if (endMin !== undefined && startMin !== undefined && endMin <= startMin) endMin = undefined;
+    const person = typeof r.person === "string" && r.person.trim() ? r.person.trim() : undefined;
+    out.push({ title: title.slice(0, 200), date, startMin, endMin, person });
+  }
+  return out.sort(
+    (x, y) => x.date.getTime() - y.date.getTime() || (x.startMin ?? -1) - (y.startMin ?? -1),
+  );
+}
+
+/**
+ * Whether someone who lives here every `every`-th week (alternating care,
+ * custody, a weekly commuter) is here in the week that starts on `weekStart`.
+ * `from` is any day of a week they are here ("YYYY-MM-DD"); weeks are counted
+ * in calendar days, so daylight saving changes cannot shift them.
+ */
+export function presentInWeek(from: string, every: number, weekStart: Date): boolean {
+  const m = from.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m || !(every >= 1)) return true;
+  const anchor = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  if (isNaN(anchor.getTime())) return true;
+  // the start of the anchor's week, on the same weekday as weekStart
+  const back = (anchor.getDay() - weekStart.getDay() + 7) % 7;
+  const anchorWeek = addDays(anchor, -back);
+  const weeks = Math.floor(daysBetween(anchorWeek, weekStart) / 7);
+  const n = Math.round(every);
+  return ((weeks % n) + n) % n === 0;
+}
+
+/** States that mean "here" for a present_entity: on, home, true, yes, or a number above 0. */
+export function presentState(state: string | undefined, wanted?: string | string[]): boolean {
+  if (state === undefined || state === "unavailable" || state === "unknown") return true;
+  const s = state.trim().toLowerCase();
+  if (wanted !== undefined) {
+    const list = (Array.isArray(wanted) ? wanted : [wanted]).map((w) =>
+      String(w).trim().toLowerCase(),
+    );
+    return list.includes(s);
+  }
+  if (["on", "home", "true", "yes", "open"].includes(s)) return true;
+  const n = Number(s);
+  return !isNaN(n) && s !== "" && n > 0;
+}
+
+/* ---- Mealie: ingredients through Home Assistant's mealie services ---- */
+
+/**
+ * The recipe id of a meal in the answer of `mealie.get_mealplan`
+ * ({mealplan: [{mealplan_date, recipe: {recipe_id, name}}]}): the entry of
+ * that day whose recipe has the meal's name, or else the only one that day.
+ */
+export function mealieRecipeId(answer: unknown, day: string, name: string): string | undefined {
+  const plans = (answer as { mealplan?: unknown })?.mealplan;
+  if (!Array.isArray(plans)) return undefined;
+  const that = plans.filter(
+    (p) =>
+      p &&
+      typeof p === "object" &&
+      String((p as Record<string, unknown>).mealplan_date ?? "").startsWith(day),
+  ) as Array<{ recipe?: { recipe_id?: string; name?: string } | null }>;
+  const withRecipe = that.filter((p) => p.recipe?.recipe_id);
+  const wanted = foldFlag(name.trim());
+  const hit = withRecipe.find((p) => foldFlag(String(p.recipe?.name ?? "").trim()) === wanted);
+  return (hit ?? (withRecipe.length === 1 ? withRecipe[0] : undefined))?.recipe?.recipe_id;
+}
+
+/**
+ * Shopping-list lines from the answer of `mealie.get_recipe`
+ * ({recipe: {ingredients: [{food: {name}, display, note, original_text}]}}):
+ * the food's name where Mealie knows it – that is what a shopping list holds –
+ * otherwise the ingredient as written. Headings and duplicates are dropped.
+ */
+export function mealieIngredients(answer: unknown): string[] {
+  const list = (answer as { recipe?: { ingredients?: unknown } })?.recipe?.ingredients;
+  if (!Array.isArray(list)) return [];
+  const out: string[] = [];
+  for (const i of list) {
+    if (!i || typeof i !== "object") continue;
+    const r = i as Record<string, unknown>;
+    const food = (r.food as { name?: unknown } | null)?.name;
+    const text = [food, r.display, r.original_text, r.note]
+      .map((v) => (typeof v === "string" ? v.trim() : ""))
+      .find(Boolean);
+    if (text && !out.some((o) => foldFlag(o) === foldFlag(text))) out.push(text);
+  }
+  return out;
 }

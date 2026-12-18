@@ -48,13 +48,42 @@ const EN: Dict = {
   l_auto_icons: "Auto icons by keyword",
   l_icon_patterns: "Custom icon rules",
   l_show_focus: "“Now / next” bar",
+  l_simple: "Simple mode (grandparents, kids)",
+  h_simple:
+    "Big type, only now/day/tasks, nobody edits – tick off and look. Icons and check boxes come on by themselves",
+  l_event_qr: "QR code in the event",
+  h_event_qr:
+    "Scan with the phone: add the event to your own calendar, or get the way to its place",
   l_show_search: "Search button (show only events matching a text)",
+  l_task_check: "Check off tasks on the board",
+  h_task_check: "A box next to each task marks it done in its todo list; a toast offers undo.",
+  l_show_overdue: "Overdue counter next to the title",
+  h_show_overdue: "Shows “3 overdue” while tasks are overdue; hidden when all is done.",
   h_show_search: "Searches title, place, notes and person in the period shown.",
   l_show_alerts: "Day check (double bookings, gaps, nobody home)",
   l_gap_min: "Flag a gap from (min., 0 = off)",
   l_late_warning: "Warn when still at home (min. before, 0 = off)",
   l_drag_drop: "Move events by dragging (day view)",
   l_family_calendars: "Family calendars",
+  l_mealie_entry: "Mealie (ingredients from the recipe)",
+  h_mealie_entry:
+    "Pick your Mealie integration: a meal whose notes list no ingredients gets them from its recipe",
+  l_meal_calendars: "Meal plan (calendars)",
+  h_meal_calendars:
+    "e.g. the Mealie meal plan or a local calendar: shown first with 🍽; a tap shows the recipe and ingredients",
+  l_shopping_list: "Shopping list for ingredients",
+  h_shopping_list: "Any todo list (Bring!, local …): a tap puts the missing ingredients on it",
+  l_lock: "Lock: only admins change things",
+  h_lock:
+    "Other users can look and check off, but not create, move, edit or delete events or add tasks",
+  l_lists: "Lists side by side",
+  h_lists: "Todo lists below the day view (shopping, household …): check off and add right there",
+  l_quick_add: "New event by sentence",
+  h_quick_add:
+    "“Ben football Saturday 11am” – who, what, when in German or English; opens the event to check",
+  l_ai_import: "Dates from a letter (AI Task)",
+  h_ai_import:
+    "Paste a school letter or e-mail; Home Assistant's AI Task finds the dates, you check them before saving. Needs an AI Task entity",
   l_countdowns: "Countdowns",
   l_countdown_days: "Countdowns look ahead",
   l_weather_entity: "Weather entity",
@@ -69,6 +98,18 @@ const EN: Dict = {
   l_person: "Person (avatar & status)",
   l_calendar: "Calendars (multiple possible)",
   l_tasks: "Task lists (due items appear on the board)",
+  l_dnd_entity: "Do not disturb (phone sensor)",
+  h_dnd_entity:
+    "The companion app’s do-not-disturb sensor (Android) or focus sensor (iOS): 🔕 on the board, pings arrive quietly",
+  l_present_entity: "Here while … (entity)",
+  h_present_entity:
+    "e.g. an input_boolean or a person: the column folds away while it says “not here” (off, not_home, 0)",
+  l_present_state: "… has one of these states",
+  h_present_state: "Optional: the states that mean “here”, e.g. “Dad” for an input_select",
+  l_present_from: "Here in the week of",
+  h_present_from: "Alternating weeks: any day of a week this person is here",
+  l_present_every: "… and then every N weeks",
+  h_present_every: "2 = every other week",
   l_color: "Custom color (hex, optional)",
   l_badges: "Badges (e.g. battery, sensors)",
   l_hidden: "Hidden on start",
@@ -128,7 +169,7 @@ const EN: Dict = {
   h_drag_drop: "Writable calendars only; drag to move, bottom edge changes the duration",
   h_views: "Which switchers appear at the top",
   h_tasks:
-    "Open tasks due today - and overdue ones - show up as chips. Checking them off stays with your todo app or the Family Task Card",
+    "Open tasks due today - and overdue ones - show up as chips. Check them off on the board with “Check off tasks on the board” under Appearance, or in your todo app",
   h_badges: "Small chips below the person header; click opens details",
   h_color: "Leave empty for the palette color",
   h_hidden: "Column starts collapsed; a click on the header brings it back",
@@ -230,6 +271,11 @@ const EN: Dict = {
   l_accent_color: "Accent colour",
   l_now_color: "Now line",
   l_background_color: "Background",
+  l_background_image: "Own background picture",
+  h_background_image:
+    "e.g. /local/family.jpg or media-source://media_source/local/photos/garden.jpg",
+  l_background_dim: "Picture covered by the card colour",
+  h_background_dim: "More = text easier to read, less = more of the picture",
   l_ha_theme: "Theme for this card (installed Home Assistant themes)",
   h_ha_theme:
     "Used by the Classic style; the other styles bring their own colours. Light and dark follow Home Assistant.",
@@ -278,13 +324,44 @@ const DE: Dict = {
   l_auto_icons: "Auto-Symbole nach Stichwort",
   l_icon_patterns: "Eigene Symbol-Regeln",
   l_show_focus: "„Jetzt / als Nächstes“-Leiste",
+  l_simple: "Einfacher Modus (Großeltern, Kinder)",
+  h_simple:
+    "Große Schrift, nur Jetzt/Tag/Aufgaben, niemand bearbeitet – nur schauen und abhaken. Symbole und Kästchen kommen von selbst",
+  l_event_qr: "QR-Code im Termin",
+  h_event_qr:
+    "Mit dem Handy scannen: Termin in den eigenen Kalender übernehmen oder den Weg zum Ort anzeigen",
   l_show_search: "Suchknopf (nur Termine mit einem Text zeigen)",
+  l_task_check: "Aufgaben im Board abhaken",
+  h_task_check:
+    "Ein Kästchen neben jeder Aufgabe hakt sie in ihrer Todo-Liste ab; „Rückgängig“ holt sie zurück.",
+  l_show_overdue: "Zähler „überfällig“ neben dem Titel",
+  h_show_overdue:
+    "Zeigt „3 überfällig“, solange Aufgaben überfällig sind; verschwindet, wenn alles erledigt ist.",
   h_show_search: "Durchsucht Titel, Ort, Notizen und Person im angezeigten Zeitraum.",
   l_show_alerts: "Tages-Check (Doppelbuchung, Lücken, niemand zuhause)",
   l_gap_min: "Lücke melden ab (Min., 0 = aus)",
   l_late_warning: "Warnen, wenn noch zuhause (Min. vorher, 0 = aus)",
   l_drag_drop: "Termine per Ziehen verschieben (Tagesansicht)",
   l_family_calendars: "Familien-Kalender",
+  l_mealie_entry: "Mealie (Zutaten aus dem Rezept)",
+  h_mealie_entry:
+    "Eure Mealie-Integration wählen: ein Essen ohne Zutaten in der Notiz bekommt sie aus seinem Rezept",
+  l_meal_calendars: "Essensplan (Kalender)",
+  h_meal_calendars:
+    "z. B. der Mealie-Essensplan oder ein lokaler Kalender: steht vorne mit 🍽; ein Tipp zeigt Rezept und Zutaten",
+  l_shopping_list: "Einkaufsliste für Zutaten",
+  h_shopping_list: "Jede Todo-Liste (Bring!, lokal …): ein Tipp setzt die fehlenden Zutaten drauf",
+  l_lock: "Sperre: nur Admins ändern",
+  h_lock:
+    "Andere Benutzer können schauen und abhaken, aber keine Termine anlegen, verschieben, ändern oder löschen und keine Aufgaben anlegen",
+  l_lists: "Listen nebeneinander",
+  h_lists: "Todo-Listen unter der Tagesansicht (Einkauf, Haushalt …): direkt abhaken und ergänzen",
+  l_quick_add: "Termin per Satz",
+  h_quick_add:
+    "„Ben Fußball Samstag 11 Uhr“ – wer, was, wann auf Deutsch oder Englisch; öffnet den Termin zum Prüfen",
+  l_ai_import: "Termine aus einem Brief (AI Task)",
+  h_ai_import:
+    "Elternbrief oder Mail einfügen; die KI von Home Assistant findet die Termine, du prüfst sie vor dem Speichern. Braucht eine AI-Task-Entität",
   l_countdowns: "Countdowns",
   l_countdown_days: "Countdowns schauen voraus",
   l_weather_entity: "Wetter-Entität",
@@ -299,6 +376,18 @@ const DE: Dict = {
   l_person: "Person (Avatar & Status)",
   l_calendar: "Kalender (mehrere möglich)",
   l_tasks: "Aufgabenlisten (Fälliges erscheint im Board)",
+  l_dnd_entity: "Nicht stören (Handy-Sensor)",
+  h_dnd_entity:
+    "Der „Nicht stören“-Sensor (Android) oder Fokus-Sensor (iOS) der Home-Assistant-App: 🔕 im Board, Nachrichten kommen still an",
+  l_present_entity: "Da, solange … (Entität)",
+  h_present_entity:
+    "z. B. ein input_boolean oder eine Person: die Spalte klappt weg, solange sie „nicht da“ meldet (off, not_home, 0)",
+  l_present_state: "… einen dieser Zustände hat",
+  h_present_state: "Optional: die Zustände, die „da“ bedeuten, z. B. „Papa“ bei einem input_select",
+  l_present_from: "Da in der Woche vom",
+  h_present_from: "Wechselmodell: irgendein Tag einer Woche, in der die Person da ist",
+  l_present_every: "… und dann alle N Wochen",
+  h_present_every: "2 = jede zweite Woche",
   l_color: "Eigene Farbe (Hex, optional)",
   l_badges: "Badges (z. B. Akku, Sensoren)",
   l_hidden: "Beim Start ausgeblendet",
@@ -359,7 +448,7 @@ const DE: Dict = {
   h_drag_drop: "Nur bei schreibbaren Kalendern; Ziehen verschiebt, unterer Rand ändert die Dauer",
   h_views: "Welche Umschalter oben erscheinen",
   h_tasks:
-    "Heute fällige und überfällige Aufgaben erscheinen als Chips. Abhaken bleibt bei deiner To-do-App bzw. der Family Task Card",
+    "Heute fällige und überfällige Aufgaben erscheinen als Chips. Abhaken geht im Board („Aufgaben im Board abhaken“ unter Aussehen) oder in deiner To-do-App",
   h_badges: "Kleine Chips unter dem Personenkopf; Klick öffnet Details",
   h_color: "Leer lassen für Palettenfarbe",
   h_hidden: "Spalte startet eingeklappt; ein Klick auf den Kopf holt sie zurück",
@@ -456,6 +545,11 @@ const DE: Dict = {
   l_accent_color: "Akzentfarbe",
   l_now_color: "Jetzt-Linie",
   l_background_color: "Hintergrund",
+  l_background_image: "Eigenes Hintergrundbild",
+  h_background_image:
+    "z. B. /local/familie.jpg oder media-source://media_source/local/fotos/garten.jpg",
+  l_background_dim: "Bild abgedeckt mit der Kartenfarbe",
+  h_background_dim: "Mehr = Text besser lesbar, weniger = mehr vom Bild",
   l_ha_theme: "Theme für diese Karte (installierte Home-Assistant-Themes)",
   h_ha_theme:
     "Gilt für das Design „Klassisch“; die anderen Designs bringen eigene Farben mit. Hell und Dunkel folgen Home Assistant.",
@@ -505,13 +599,44 @@ const NL: Dict = {
   l_auto_icons: "Automatische iconen op trefwoord",
   l_icon_patterns: "Eigen icoonregels",
   l_show_focus: "“Nu / straks”-balk",
+  l_simple: "Eenvoudige modus (grootouders, kinderen)",
+  h_simple:
+    "Grote letters, alleen nu/dag/taken, niemand bewerkt – kijken en afvinken. Pictogrammen en vakjes gaan vanzelf aan",
+  l_event_qr: "QR-code bij de afspraak",
+  h_event_qr: "Scan met de telefoon: zet de afspraak in je eigen agenda of krijg de route",
   l_show_search: "Zoekknop (alleen afspraken met een tekst tonen)",
+  l_task_check: "Taken afvinken op het bord",
+  h_task_check:
+    "Een vakje naast elke taak vinkt hem af in de takenlijst; „Ongedaan maken” zet hem terug.",
+  l_show_overdue: "Teller „te laat” naast de titel",
+  h_show_overdue: "Toont „3 te laat” zolang taken te laat zijn; verdwijnt als alles klaar is.",
   h_show_search: "Doorzoekt titel, plaats, notities en persoon in de getoonde periode.",
   l_show_alerts: "Dagcheck (dubbele boekingen, gaten, niemand thuis)",
   l_gap_min: "Meld een gat vanaf (min., 0 = uit)",
   l_late_warning: "Waarschuw als nog thuis (min. vooraf, 0 = uit)",
   l_drag_drop: "Afspraken verplaatsen door te slepen (dagweergave)",
   l_family_calendars: "Gezinsagenda's",
+  l_mealie_entry: "Mealie (ingrediënten uit het recept)",
+  h_mealie_entry:
+    "Kies je Mealie-integratie: een maaltijd zonder ingrediënten in de notitie krijgt ze uit het recept",
+  l_meal_calendars: "Maaltijdplan (agenda's)",
+  h_meal_calendars:
+    "bijv. het Mealie-maaltijdplan of een lokale agenda: vooraan met 🍽; tikken toont recept en ingrediënten",
+  l_shopping_list: "Boodschappenlijst voor ingrediënten",
+  h_shopping_list:
+    "Elke takenlijst (Bring!, lokaal …): tikken zet de ontbrekende ingrediënten erop",
+  l_lock: "Vergrendeling: alleen beheerders wijzigen",
+  h_lock:
+    "Andere gebruikers kunnen kijken en afvinken, maar geen afspraken maken, verplaatsen, wijzigen of verwijderen en geen taken toevoegen",
+  l_lists: "Lijsten naast elkaar",
+  h_lists:
+    "Takenlijsten onder de dagweergave (boodschappen, huishouden …): meteen afvinken en aanvullen",
+  l_quick_add: "Afspraak in één zin",
+  h_quick_add:
+    "“Ben football Saturday 11am” – wie, wat, wanneer in het Duits of Engels; opent de afspraak om te controleren",
+  l_ai_import: "Afspraken uit een brief (AI Task)",
+  h_ai_import:
+    "Plak een schoolbrief of e-mail; de AI Task van Home Assistant vindt de data, jij controleert ze. Heeft een AI Task-entiteit nodig",
   l_countdowns: "Aftellers (countdowns)",
   l_countdown_days: "Aftellers kijken vooruit",
   l_weather_entity: "Weer-entiteit",
@@ -526,6 +651,19 @@ const NL: Dict = {
   l_person: "Persoon (avatar & status)",
   l_calendar: "Agenda's (meerdere mogelijk)",
   l_tasks: "Takenlijsten (openstaande punten verschijnen op het bord)",
+  l_dnd_entity: "Niet storen (telefoonsensor)",
+  h_dnd_entity:
+    "De niet-storen-sensor (Android) of focus-sensor (iOS) van de app: 🔕 op het bord, berichten komen stil binnen",
+  l_present_entity: "Aanwezig zolang … (entiteit)",
+  h_present_entity:
+    "bijv. een input_boolean of een persoon: de kolom klapt in zolang die „niet hier” meldt (off, not_home, 0)",
+  l_present_state: "… een van deze toestanden heeft",
+  h_present_state:
+    "Optioneel: de toestanden die „hier” betekenen, bijv. „Papa” bij een input_select",
+  l_present_from: "Aanwezig in de week van",
+  h_present_from: "Co-ouderschap: een willekeurige dag van een week waarin deze persoon er is",
+  l_present_every: "… en dan elke N weken",
+  h_present_every: "2 = om de week",
   l_color: "Eigen kleur (hex, optioneel)",
   l_badges: "Badges (bijv. batterij, sensoren)",
   l_hidden: "Verborgen bij opstarten",
@@ -590,7 +728,7 @@ const NL: Dict = {
     "Alleen bij schrijfbare agenda's; sleep om te verplaatsen, onderrand wijzigt de duur",
   h_views: "Welke wisselaars bovenaan verschijnen",
   h_tasks:
-    "Openstaande taken voor vandaag – en achterstallige – verschijnen als chips. Afvinken doe je in je taken-app of de Family Task Card",
+    "Openstaande taken voor vandaag – en achterstallige – verschijnen als chips. Afvinken kan op het bord („Taken afvinken op het bord” onder Uiterlijk) of in je taken-app",
   h_badges: "Kleine chips onder de persoonskop; klikken opent details",
   h_color: "Laat leeg voor de paletkleur",
   h_hidden: "Kolom start ingeklapt; een klik op de kop haalt hem terug",
@@ -693,6 +831,10 @@ const NL: Dict = {
   l_accent_color: "Accentkleur",
   l_now_color: "Nu-lijn",
   l_background_color: "Achtergrond",
+  l_background_image: "Eigen achtergrondafbeelding",
+  h_background_image: "bijv. /local/gezin.jpg of media-source://media_source/local/fotos/tuin.jpg",
+  l_background_dim: "Afbeelding bedekt met de kaartkleur",
+  h_background_dim: "Meer = tekst beter leesbaar, minder = meer van de afbeelding",
   l_ha_theme: "Thema voor deze kaart (geïnstalleerde Home Assistant-thema's)",
   h_ha_theme:
     "Geldt voor de stijl Klassiek; de andere stijlen hebben eigen kleuren. Licht en donker volgen Home Assistant.",
@@ -742,7 +884,19 @@ const FR: Dict = {
   l_auto_icons: "Icônes auto par mot-clé",
   l_icon_patterns: "Règles d'icônes personnalisées",
   l_show_focus: "Barre « En cours / à suivre »",
+  l_simple: "Mode simple (grands-parents, enfants)",
+  h_simple:
+    "Gros caractères, seulement maintenant/jour/tâches, personne ne modifie – regarder et cocher. Icônes et cases s’activent seules",
+  l_event_qr: "Code QR dans l’événement",
+  h_event_qr:
+    "Scanner avec le téléphone : ajouter l’événement à son calendrier ou obtenir l’itinéraire",
   l_show_search: "Bouton de recherche (afficher seulement les événements contenant un texte)",
+  l_task_check: "Cocher les tâches sur le tableau",
+  h_task_check:
+    "Une case à côté de chaque tâche la marque comme faite dans sa liste ; « Annuler » la rétablit.",
+  l_show_overdue: "Compteur « en retard » à côté du titre",
+  h_show_overdue:
+    "Affiche « 3 en retard » tant que des tâches sont en retard ; disparaît quand tout est fait.",
   h_show_search:
     "Cherche dans le titre, le lieu, les notes et la personne sur la période affichée.",
   l_show_alerts: "Bilan du jour (doublons, creux, personne à la maison)",
@@ -750,6 +904,26 @@ const FR: Dict = {
   l_late_warning: "Avertir si encore à la maison (min avant, 0 = désactivé)",
   l_drag_drop: "Déplacer les événements par glisser-déposer (vue jour)",
   l_family_calendars: "Calendriers familiaux",
+  l_mealie_entry: "Mealie (ingrédients de la recette)",
+  h_mealie_entry:
+    "Choisissez votre intégration Mealie : un repas sans ingrédients dans la note les reçoit de sa recette",
+  l_meal_calendars: "Plan de repas (calendriers)",
+  h_meal_calendars:
+    "p. ex. le plan de repas Mealie ou un calendrier local : affiché en premier avec 🍽 ; un appui montre la recette et les ingrédients",
+  l_shopping_list: "Liste de courses pour les ingrédients",
+  h_shopping_list:
+    "N’importe quelle liste todo (Bring!, locale …) : un appui y ajoute les ingrédients manquants",
+  l_lock: "Verrou : seuls les admins modifient",
+  h_lock:
+    "Les autres utilisateurs peuvent regarder et cocher, mais pas créer, déplacer, modifier ou supprimer des événements ni ajouter des tâches",
+  l_lists: "Listes côte à côte",
+  h_lists: "Listes todo sous la vue jour (courses, ménage …) : cocher et ajouter directement",
+  l_quick_add: "Événement en une phrase",
+  h_quick_add:
+    "« Ben football Saturday 11am » – qui, quoi, quand en allemand ou en anglais ; ouvre l’événement pour vérifier",
+  l_ai_import: "Dates d’une lettre (AI Task)",
+  h_ai_import:
+    "Collez une lettre d’école ou un e-mail ; l’AI Task de Home Assistant trouve les dates, vous les vérifiez. Nécessite une entité AI Task",
   l_countdowns: "Comptes à rebours",
   l_countdown_days: "Horizon des comptes à rebours",
   l_weather_entity: "Entité météo",
@@ -764,6 +938,19 @@ const FR: Dict = {
   l_person: "Personne (avatar et statut)",
   l_calendar: "Calendriers (plusieurs possibles)",
   l_tasks: "Listes de tâches (les échéances apparaissent sur le tableau)",
+  l_dnd_entity: "Ne pas déranger (capteur du téléphone)",
+  h_dnd_entity:
+    "Le capteur ne pas déranger (Android) ou concentration (iOS) de l’app : 🔕 sur le tableau, les messages arrivent en silence",
+  l_present_entity: "Présent tant que … (entité)",
+  h_present_entity:
+    "p. ex. un input_boolean ou une personne : la colonne se replie tant qu’elle indique « absent » (off, not_home, 0)",
+  l_present_state: "… a l’un de ces états",
+  h_present_state:
+    "Facultatif : les états qui veulent dire « présent », p. ex. « Papa » pour un input_select",
+  l_present_from: "Présent la semaine du",
+  h_present_from: "Garde alternée : n’importe quel jour d’une semaine où la personne est là",
+  l_present_every: "… puis toutes les N semaines",
+  h_present_every: "2 = une semaine sur deux",
   l_color: "Couleur personnalisée (hex, optionnel)",
   l_badges: "Badges (ex. batterie, capteurs)",
   l_hidden: "Masqué au démarrage",
@@ -832,7 +1019,7 @@ const FR: Dict = {
     "Calendriers modifiables uniquement ; glisser pour déplacer, bord inférieur pour changer la durée",
   h_views: "Quels sélecteurs apparaissent en haut",
   h_tasks:
-    "Les tâches ouvertes dues aujourd'hui – et en retard – s'affichent en puces. Les cocher se fait dans votre application todo ou la Family Task Card",
+    "Les tâches ouvertes dues aujourd'hui – et en retard – s'affichent en puces. Cochez-les sur le tableau (« Cocher les tâches sur le tableau » sous Apparence) ou dans votre application todo",
   h_badges: "Petites puces sous l'en-tête de la personne ; cliquer ouvre les détails",
   h_color: "Laisser vide pour utiliser la couleur de la palette",
   h_hidden: "La colonne démarre réduite ; un clic sur l'en-tête la rétablit",
@@ -937,6 +1124,11 @@ const FR: Dict = {
   l_accent_color: "Couleur d'accent",
   l_now_color: "Ligne de l'heure actuelle",
   l_background_color: "Arrière-plan",
+  l_background_image: "Image de fond personnelle",
+  h_background_image:
+    "p. ex. /local/famille.jpg ou media-source://media_source/local/photos/jardin.jpg",
+  l_background_dim: "Image couverte par la couleur de la carte",
+  h_background_dim: "Plus = texte plus lisible, moins = plus d’image",
   l_ha_theme: "Thème pour cette carte (thèmes Home Assistant installés)",
   h_ha_theme:
     "S'applique au style Classique ; les autres styles ont leurs propres couleurs. Clair et sombre suivent Home Assistant.",
@@ -986,13 +1178,44 @@ const ES: Dict = {
   l_auto_icons: "Iconos automáticos por palabra clave",
   l_icon_patterns: "Reglas de iconos personalizadas",
   l_show_focus: "Barra «Ahora / próximo»",
+  l_simple: "Modo sencillo (abuelos, niños)",
+  h_simple:
+    "Letra grande, solo ahora/día/tareas, nadie edita – mirar y marcar. Iconos y casillas se activan solos",
+  l_event_qr: "Código QR en el evento",
+  h_event_qr: "Escanéalo con el teléfono: añade el evento a tu calendario o ve la ruta",
   l_show_search: "Botón de búsqueda (mostrar solo eventos con un texto)",
+  l_task_check: "Marcar tareas en el panel",
+  h_task_check:
+    "Una casilla junto a cada tarea la marca como hecha en su lista; «Deshacer» la recupera.",
+  l_show_overdue: "Contador de atrasadas junto al título",
+  h_show_overdue:
+    "Muestra «3 atrasadas» mientras haya tareas atrasadas; desaparece cuando todo está hecho.",
   h_show_search: "Busca en título, lugar, notas y persona en el periodo mostrado.",
   l_show_alerts: "Revisión del día (dobles reservas, huecos, nadie en casa)",
   l_gap_min: "Marcar un hueco desde (min, 0 = desactivado)",
   l_late_warning: "Avisar si sigue en casa (min antes, 0 = desactivado)",
   l_drag_drop: "Mover eventos arrastrando (vista diaria)",
   l_family_calendars: "Calendarios familiares",
+  l_mealie_entry: "Mealie (ingredientes de la receta)",
+  h_mealie_entry:
+    "Elige tu integración de Mealie: una comida sin ingredientes en la nota los toma de su receta",
+  l_meal_calendars: "Plan de comidas (calendarios)",
+  h_meal_calendars:
+    "p. ej. el plan de comidas de Mealie o un calendario local: aparece primero con 🍽; al tocar muestra la receta y los ingredientes",
+  l_shopping_list: "Lista de la compra para ingredientes",
+  h_shopping_list:
+    "Cualquier lista todo (Bring!, local …): al tocar añade los ingredientes que faltan",
+  l_lock: "Bloqueo: solo los administradores cambian",
+  h_lock:
+    "Los demás usuarios pueden mirar y marcar, pero no crear, mover, editar ni borrar eventos ni añadir tareas",
+  l_lists: "Listas una al lado de otra",
+  h_lists: "Listas todo bajo la vista de día (compra, casa …): marcar y añadir allí mismo",
+  l_quick_add: "Evento en una frase",
+  h_quick_add:
+    "«Ben football Saturday 11am» – quién, qué, cuándo en alemán o inglés; abre el evento para revisarlo",
+  l_ai_import: "Fechas de una carta (AI Task)",
+  h_ai_import:
+    "Pega una carta del colegio o un correo; el AI Task de Home Assistant encuentra las fechas y tú las revisas. Necesita una entidad AI Task",
   l_countdowns: "Cuentas atrás",
   l_countdown_days: "Días de antelación en cuentas atrás",
   l_weather_entity: "Entidad meteorológica",
@@ -1007,6 +1230,18 @@ const ES: Dict = {
   l_person: "Persona (avatar y estado)",
   l_calendar: "Calendarios (varios posibles)",
   l_tasks: "Listas de tareas (las pendientes aparecen en el panel)",
+  l_dnd_entity: "No molestar (sensor del teléfono)",
+  h_dnd_entity:
+    "El sensor de no molestar (Android) o concentración (iOS) de la app: 🔕 en el panel, los mensajes llegan en silencio",
+  l_present_entity: "Presente mientras … (entidad)",
+  h_present_entity:
+    "p. ej. un input_boolean o una persona: la columna se pliega mientras indique «no está» (off, not_home, 0)",
+  l_present_state: "… tenga uno de estos estados",
+  h_present_state: "Opcional: los estados que significan «está», p. ej. «Papá» en un input_select",
+  l_present_from: "Presente la semana del",
+  h_present_from: "Custodia alterna: cualquier día de una semana en que la persona está",
+  l_present_every: "… y luego cada N semanas",
+  h_present_every: "2 = una semana sí y otra no",
   l_color: "Color personalizado (hex, opcional)",
   l_badges: "Insignias (p. ej., batería, sensores)",
   l_hidden: "Oculto al iniciar",
@@ -1071,7 +1306,7 @@ const ES: Dict = {
     "Solo calendarios editables; arrastrar para mover, el borde inferior cambia la duración",
   h_views: "Qué selectores aparecen en la parte superior",
   h_tasks:
-    "Las tareas pendientes para hoy – y las atrasadas – aparecen como etiquetas. Marcarlas como completadas se hace en tu app de tareas o en la Family Task Card",
+    "Las tareas pendientes para hoy – y las atrasadas – aparecen como etiquetas. Márcalas en el panel («Marcar tareas en el panel» en Apariencia) o en tu app de tareas",
   h_badges:
     "Pequeñas etiquetas bajo el encabezado de la persona; al hacer clic se abren los detalles",
   h_color: "Dejar vacío para usar el color de la paleta",
@@ -1177,6 +1412,11 @@ const ES: Dict = {
   l_accent_color: "Color de acento",
   l_now_color: "Línea de hora actual",
   l_background_color: "Fondo",
+  l_background_image: "Imagen de fondo propia",
+  h_background_image:
+    "p. ej. /local/familia.jpg o media-source://media_source/local/fotos/jardin.jpg",
+  l_background_dim: "Imagen cubierta por el color de la tarjeta",
+  h_background_dim: "Más = texto más legible, menos = más imagen",
   l_ha_theme: "Tema para esta tarjeta (temas de Home Assistant instalados)",
   h_ha_theme:
     "Se aplica al estilo Clásico; los demás estilos traen sus propios colores. Claro y oscuro siguen a Home Assistant.",

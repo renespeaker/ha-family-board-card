@@ -9,6 +9,7 @@ import {
   pingCall,
   presenceSpans,
   rideCall,
+  dndActive,
 } from "./companion";
 
 describe("notify services", () => {
@@ -143,5 +144,46 @@ describe("arrival time", () => {
     expect(etaMinutes("600", "s")).toBe(10);
     expect(etaMinutes("unknown")).toBeUndefined();
     expect(etaMinutes("-3")).toBeUndefined();
+  });
+});
+
+describe("do-not-disturb and urgent pings", () => {
+  const replies = { custom: "Answer", quick: [] };
+  it("reads Android and iOS do-not-disturb states", () => {
+    for (const s of ["priority_only", "total_silence", "alarms_only", "on"])
+      expect(dndActive(s)).toBe(true);
+    for (const s of ["off", "unavailable", "unknown", "", undefined])
+      expect(dndActive(s)).toBe(false);
+  });
+  it("makes a '!' topic urgent, also together with '?'", () => {
+    expect(parseTopic("! 🆘 Please call")).toEqual({
+      icon: "🆘",
+      text: "Please call",
+      ask: false,
+      urgent: true,
+    });
+    expect(parseTopic("?! Where are you?")).toEqual({
+      icon: "🆘",
+      text: "Where are you?",
+      ask: true,
+      urgent: true,
+    });
+    expect(parseTopic("🍽️ Dinner")).toEqual({ icon: "🍽️", text: "Dinner", ask: false });
+  });
+  it("sends quietly while do-not-disturb is on", () => {
+    const call = pingCall(parseTopic("🍽️ Dinner")!, "Ben", "Board", replies, { quiet: true });
+    expect(call.data.push).toEqual({ "interruption-level": "passive" });
+    expect(call.data.importance).toBe("low");
+  });
+  it("sends an urgent topic as a critical alert, do-not-disturb or not", () => {
+    const call = pingCall(parseTopic("! 🆘 Please call")!, "Ben", "Board", replies, {
+      quiet: true,
+    });
+    expect(call.data.channel).toBe("alarm_stream");
+    expect((call.data.push as Record<string, unknown>)["interruption-level"]).toBe("critical");
+  });
+  it("leaves an ordinary ping as it was", () => {
+    const call = pingCall(parseTopic("🍽️ Dinner")!, "Ben", "Board", replies);
+    expect(call.data).toEqual({ tag: "family-board-ping", group: "family-board" });
   });
 });

@@ -59,20 +59,41 @@ export interface PingTopic {
   text: string;
   /** Ask for an answer: a text field and quick replies in the notification. */
   ask?: boolean;
+  /** Urgent ("!" in front): breaks through do-not-disturb, as a critical alert. */
+  urgent?: boolean;
 }
 
-/** "🛒 Bitte Milch mitbringen" / "? Wann kommst du?" -> a topic; a leading "?" asks for an answer. */
+/**
+ * "🛒 Bitte Milch mitbringen" / "? Wann kommst du?" / "! 🆘 Bitte melden" -> a
+ * topic; a leading "?" asks for an answer, a leading "!" makes it urgent.
+ */
 export function parseTopic(raw: string): PingTopic | undefined {
   let text = String(raw ?? "").trim();
   if (!text) return undefined;
   let ask = false;
-  if (text.startsWith("?")) {
-    ask = true;
+  let urgent = false;
+  for (;;) {
+    if (text.startsWith("?")) ask = true;
+    else if (text.startsWith("!")) urgent = true;
+    else break;
     text = text.slice(1).trim();
   }
   const m = /^(\p{Extended_Pictographic}(?:️|‍\p{Extended_Pictographic})*)\s*(.*)$/u.exec(text);
-  if (m && m[2]) return { icon: m[1], text: m[2], ask };
-  return text ? { icon: "📣", text, ask } : undefined;
+  const extra = urgent ? { urgent } : {};
+  if (m && m[2]) return { icon: m[1], text: m[2], ask, ...extra };
+  return text ? { icon: urgent ? "🆘" : "📣", text, ask, ...extra } : undefined;
+}
+
+/**
+ * Whether a phone's do-not-disturb or focus sensor says "quiet, please".
+ * Android reports off / priority_only / alarms_only / total_silence, iOS a
+ * focus binary sensor on / off. Unknown or missing means: not quiet.
+ */
+export function dndActive(state: unknown): boolean {
+  const s = String(state ?? "")
+    .trim()
+    .toLowerCase();
+  return !!s && !["off", "unavailable", "unknown", "none", "false", "0"].includes(s);
 }
 
 /**
@@ -85,8 +106,24 @@ export function pingCall(
   person: string,
   title: string,
   replies: { custom: string; quick: string[] },
+  opts: { quiet?: boolean } = {},
 ): { title: string; message: string; data: Record<string, unknown> } {
   const data: Record<string, unknown> = { tag: "family-board-ping", group: "family-board" };
+  if (topic.urgent) {
+    // a critical alert: rings even with do-not-disturb or focus on
+    data.push = {
+      sound: { name: "default", critical: 1, volume: 1.0 },
+      "interruption-level": "critical",
+    };
+    data.ttl = 0;
+    data.priority = "high";
+    data.channel = "alarm_stream";
+  } else if (opts.quiet) {
+    // do-not-disturb is on: arrives silently, to be read later
+    data.push = { "interruption-level": "passive" };
+    data.channel = "Family Board quiet";
+    data.importance = "low";
+  }
   if (topic.ask) {
     data.actions = [
       {

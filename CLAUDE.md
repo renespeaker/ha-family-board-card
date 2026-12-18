@@ -22,6 +22,12 @@ columns. Maintainer: renespeaker. Sister project: Family Task Card
 - No model names in commits, PRs or release notes.
 
 ## Board and Task Card are independent
+**Decision (maintainer, Dec 2026): the board is the hub.** Tasks, lists, meal
+plan and a "tasks" view live in the board, built only on `todo.*`/`calendar.*`.
+Points, levels, rewards, kid mode, chore rotation and the points ledger stay in
+the Task Card, which remains a separate, optional add-on. No merge of the code
+bases, no runtime dependency in either direction.
+
 Users may run only the board, only the task card, or both. Neither may depend
 on the other at runtime – only on HA entities (`person.*`, `calendar.*`,
 `todo.*`, `weather.*`). Separate versions and releases; the other card may only
@@ -54,11 +60,32 @@ be mentioned as a hint. `src/shared/person-palette.ts` is mirrored in both repos
 - New views/options are opt-in so existing boards don't change.
 
 ## Open items
+- Branch `claude/board-tasks` (not released, maintainer tests first): `task_check`
+  (check off + "＋ Task"), `show_overdue`, every-2-weeks repeat, `lists`, `lock`,
+  `quick_add` (sentence parser `parseQuickAdd`, DE/EN), `meal_calendars` +
+  `shopping_list`, `ai_import` (AI Task, text paste; image upload needs admin and
+  only images – not built), blueprint `family_board_morning.yaml` (untested in a
+  real HA), `views: tasks` (tasks view), per person `present_entity` /
+  `present_state` / `present_from` + `present_every` (column folds away while not
+  here; week rhythm for alternating care), `simple` (big type, now/day/tasks only,
+  nobody edits, icons + check boxes on, hour height ≥ 96), guides in
+  `docs/guide-*.md` (EN/DE). Backlog items released by the maintainer (Dec
+  2026) and built here too: `background_image` / `background_dim`, haptics
+  (`haptic` event), `dnd_entity` per person (🔕, quiet pings), urgent ping
+  topics with `!` (critical alert, "no emergency-call replacement"),
+  `event_qr` (VEVENT / way there, `src/qr.ts`, `qrcode-generator`), letter
+  photo for admins (upload → AI Task → removed), `mealie_entry` (ingredients
+  via `mealie.get_mealplan` / `get_recipe`, untested against a real Mealie).
+  Preview: `?tasks=1&writable=1` (`&simple=1`, `&bg=1`).
 - PR #57 (TypeScript 7): on hold until `@rollup/plugin-typescript` supports TS 7
   (12.3.0 does not). Check `npm view @rollup/plugin-typescript version`.
 
 ## Backlog (on hold – the maintainer wants to think it through first)
-Do not start these without asking.
+Do not start these without asking. Released and built in Dec 2026 (branch
+`claude/board-tasks`): background image, do-not-disturb, QR code, SOS topic,
+haptics, battery recipe, Mealie ingredients. Still open: phone layout tweaks
+inside the app, merging amounts / servings for the meal planner, a weekly
+"next week's ingredients" blueprint, recipes without Mealie.
 - **Styles / themes – done in v0.36.0:** `style` (classic, planner, blueprint,
   aurora, concrete, night, contrast) as complete designs drawn in CSS/SVG,
   `palette`, `accent_color`, `now_color`, `background_color`; editor tiles.

@@ -1,0 +1,205 @@
+blueprint:
+  name: Family Board – morning briefing
+  description: >-
+    Every morning one push message per person to their phone: today's
+    events, due and overdue tasks, the weather and what's for dinner.
+    The first open task can be checked off right from the message.
+    Create one automation from this blueprint for each person.
+    Works on its own; the Family Board Card is not needed for it.
+  domain: automation
+  source_url: https://github.com/renespeaker/ha-family-board-card/blob/main/blueprints/automation/family_board_morning.yaml
+  input:
+    name:
+      name: Name
+      description: Used in the greeting.
+      selector:
+        text:
+    notify_service:
+      name: Phone
+      description: >-
+        The notify service of the companion app, e.g. notify.mobile_app_bens_phone
+        (Developer tools → Actions lists them).
+      selector:
+        text:
+    time:
+      name: Time
+      default: "06:45:00"
+      selector:
+        time:
+    weekdays:
+      name: Days
+      default: [mon, tue, wed, thu, fri]
+      selector:
+        select:
+          multiple: true
+          options:
+            - { label: Monday, value: mon }
+            - { label: Tuesday, value: tue }
+            - { label: Wednesday, value: wed }
+            - { label: Thursday, value: thu }
+            - { label: Friday, value: fri }
+            - { label: Saturday, value: sat }
+            - { label: Sunday, value: sun }
+    calendars:
+      name: Calendars
+      description: This person's calendars (and family ones, if wanted).
+      selector:
+        entity:
+          domain: calendar
+          multiple: true
+    todo_list:
+      name: Task list (optional)
+      default: ""
+      selector:
+        entity:
+          domain: todo
+    weather:
+      name: Weather (optional)
+      default: ""
+      selector:
+        entity:
+          domain: weather
+    meal_calendar:
+      name: Meal plan calendar (optional)
+      default: ""
+      selector:
+        entity:
+          domain: calendar
+    language:
+      name: Language
+      default: en
+      selector:
+        select:
+          options:
+            - { label: English, value: en }
+            - { label: Deutsch, value: de }
+
+mode: parallel
+max: 10
+
+trigger:
+  - platform: time
+    at: !input time
+
+variables:
+  name: !input name
+  notify_service: !input notify_service
+  weekdays: !input weekdays
+  calendars: !input calendars
+  todo_list: !input todo_list
+  weather: !input weather
+  meal_calendar: !input meal_calendar
+  language: !input language
+  de: "{{ language == 'de' }}"
+  done_id: "FAMILY_BOARD_DONE|{{ this.entity_id }}|{{ now().timestamp() | int }}"
+
+condition:
+  - condition: template
+    value_template: "{{ ['mon','tue','wed','thu','fri','sat','sun'][now().weekday()] in weekdays }}"
+
+action:
+  - service: calendar.get_events
+    target:
+      entity_id: "{{ calendars }}"
+    data:
+      start_date_time: "{{ today_at('00:00') }}"
+      end_date_time: "{{ today_at('00:00') + timedelta(days=1) }}"
+    response_variable: cal
+  - variables:
+      tasks: []
+      meal: ""
+      wx: ""
+  - if:
+      - condition: template
+        value_template: "{{ todo_list not in ['', none] }}"
+    then:
+      - service: todo.get_items
+        target:
+          entity_id: "{{ todo_list }}"
+        data:
+          status: needs_action
+        response_variable: td
+      - variables:
+          tasks: >-
+            {% set today = now().date() | string %}
+            {{ td[todo_list]['items']
+               | selectattr('due', 'defined')
+               | selectattr('due', 'le', today ~ 'T99')
+               | list }}
+  - if:
+      - condition: template
+        value_template: "{{ meal_calendar not in ['', none] }}"
+    then:
+      - service: calendar.get_events
+        target:
+          entity_id: "{{ meal_calendar }}"
+        data:
+          start_date_time: "{{ today_at('00:00') }}"
+          end_date_time: "{{ today_at('00:00') + timedelta(days=1) }}"
+        response_variable: ml
+      - variables:
+          meal: "{{ ml[meal_calendar].events | map(attribute='summary') | join(', ') }}"
+  - if:
+      - condition: template
+        value_template: "{{ weather not in ['', none] }}"
+    then:
+      - service: weather.get_forecasts
+        target:
+          entity_id: "{{ weather }}"
+        data:
+          type: daily
+        response_variable: fc
+      - variables:
+          wx: >-
+            {% set f = fc[weather].forecast[0] if fc[weather].forecast | count else none %}
+            {% if f %}{{ f.temperature | round(0) | int }}°{% if f.templow is defined %} / {{ f.templow | round(0) | int }}°{% endif %}{% endif %}
+  - variables:
+      lines: >-
+        {% set ns = namespace(out=[]) %}
+        {% if wx %}{% set ns.out = ns.out + ['🌤 ' ~ wx] %}{% endif %}
+        {% set evs = namespace(all=[]) %}
+        {% for c in calendars %}{% set evs.all = evs.all + cal[c].events %}{% endfor %}
+        {% for e in evs.all | sort(attribute='start') %}
+          {% if 'T' in e.start %}
+            {% set ns.out = ns.out + ['📅 ' ~ as_datetime(e.start).strftime('%H:%M') ~ ' ' ~ e.summary] %}
+          {% else %}
+            {% set ns.out = ns.out + ['📅 ' ~ e.summary] %}
+          {% endif %}
+        {% endfor %}
+        {% for t in tasks %}
+          {% set late = t.due[:10] < (now().date() | string) %}
+          {% set ns.out = ns.out + [('❗ ' if late else '☐ ') ~ t.summary] %}
+        {% endfor %}
+        {% if meal %}{% set ns.out = ns.out + ['🍽 ' ~ meal] %}{% endif %}
+        {% if not ns.out %}{% set ns.out = [('Heute steht nichts an.' if de else 'Nothing planned today.')] %}{% endif %}
+        {{ ns.out | join('\n') }}
+  - service: "{{ notify_service if notify_service.startswith('notify.') else 'notify.' ~ notify_service }}"
+    data:
+      title: "{{ ('Guten Morgen, ' if de else 'Good morning, ') ~ name ~ '!' }}"
+      message: "{{ lines }}"
+      data:
+        tag: family-board-morning
+        actions: >-
+          {% if tasks | count %}
+            {{ [{'action': done_id, 'title': '✓ ' ~ tasks[0].summary}] }}
+          {% else %}
+            {{ [] }}
+          {% endif %}
+  # the first task can be checked off from the message, for the next two hours
+  - if:
+      - condition: template
+        value_template: "{{ tasks | count > 0 }}"
+    then:
+      - wait_for_trigger:
+          - platform: event
+            event_type: mobile_app_notification_action
+            event_data:
+              action: "{{ done_id }}"
+        timeout: "02:00:00"
+        continue_on_timeout: false
+      - service: todo.update_item
+        target:
+          entity_id: "{{ todo_list }}"
+        data:
+          item: "{{ tasks[0].uid }}"
+          status: completed
