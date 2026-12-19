@@ -2047,6 +2047,14 @@ describe("simple mode (simple)", () => {
     expect(m.texts(".taskchip").join(" ")).toContain("🦷 Zähne putzen");
   });
 
+  it("draws short events as a one-line strip so the big title is not cut", async () => {
+    const m = await mount(
+      { ...cfg, view: "day" },
+      { calendars: { "calendar.ben": [ev("Pause", "10:00", "10:20")] } },
+    );
+    expect(m.root.querySelector(".event")?.classList.contains("slim")).toBe(true);
+  });
+
   it("can still turn icons and ticking off down", async () => {
     const m = await mount({ ...cfg, view: "day", auto_icons: false, task_check: false }, opts);
     expect(m.root.querySelector(".taskbox.check")).toBeNull();

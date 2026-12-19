@@ -39,12 +39,9 @@ await writeFile(
   <selectfont><rejectfont><glob>*[Uu]nifont*</glob></rejectfont></selectfont>
 </fontconfig>`,
 );
-const browser = await chromium.launch({
-  executablePath: EXEC,
-  env: { ...process.env, FONTCONFIG_FILE: FONTS },
-});
 
-// name, query, viewport width, viewport height, [time], [ms to wind on], [pixel ratio]
+// name, query, viewport width, viewport height, [time], [ms to wind on], [pixel ratio],
+// [selectors to click inside the card, one after the other; "selector|text" picks by text]
 const SHOTS = [
   ["day", "view=day&alerts=1&late=1&rides=1", 1400, 900],
   ["now", "view=now", 1100, 520],
@@ -68,11 +65,34 @@ const SHOTS = [
   ["style-clear-dark", "view=day&alerts=1&style=clear&dark=1", 1000, 560, NOW, 0, 1],
   ["style-theme", "view=week&theme=Sunset&dates=1", 1000, 560, NOW, 0, 1],
   // the slideshow starts after a minute without touch: wind the clock on
+  ["tasks", "view=day&tasks=1&writable=1", 1400, 1100],
+  ["tasks-view", "view=tasks&tasks=1&writable=1", 1400, 760],
+  ["simple", "view=day&tasks=1&simple=1", 1100, 760],
+  [
+    "qr",
+    "view=day&qr=1",
+    1100,
+    900,
+    NOW,
+    0,
+    2,
+    [".event:not(.past)|wimm", ".dlg-qr .qrbtns button"],
+  ],
   ["saver", "view=now&saver=1", 1100, 520, NOW, 65000],
 ];
 
 for (const lang of ["en", "de"]) {
-  for (const [name, query, width, height, time = NOW, wait = 0, scale = 2] of SHOTS) {
+  // date and time fields follow the browser's language, not the page's
+  const browser = await chromium.launch({
+    executablePath: EXEC,
+    args: [`--lang=${lang === "de" ? "de-DE" : "en-US"}`],
+    env: {
+      ...process.env,
+      FONTCONFIG_FILE: FONTS,
+      LANG: lang === "de" ? "de_DE.UTF-8" : "en_US.UTF-8",
+    },
+  });
+  for (const [name, query, width, height, time = NOW, wait = 0, scale = 2, clicks = []] of SHOTS) {
     const page = await browser.newPage({
       viewport: { width, height },
       deviceScaleFactor: scale,
@@ -90,16 +110,27 @@ for (const lang of ["en", "de"]) {
       await page.clock.fastForward(wait);
       await page.waitForTimeout(1500);
     }
+    for (const sel of clicks) {
+      await page.evaluate((s) => {
+        // "selector|text": the first match that contains the text
+        const [css, text = ""] = s.split("|");
+        const root = document.querySelector("family-board-card").renderRoot;
+        const el = [...root.querySelectorAll(css)].find((e) => e.textContent.includes(text));
+        el.click();
+        el.blur();
+      }, sel);
+      await page.waitForTimeout(400);
+    }
     const file = `docs/preview-${name}${lang === "en" ? "-en" : ""}.png`;
     // the card itself, cut to the viewport so tall views stay a sensible size
     const box = await page.locator("family-board-card").boundingBox();
     await page.screenshot({
       path: join(ROOT, file),
-      clip: { x: 0, y: 0, width, height: Math.min(box.height, height) },
+      clip: { x: 0, y: 0, width, height: clicks.length ? height : Math.min(box.height, height) },
     });
     console.log(file);
     await page.close();
   }
+  await browser.close();
 }
-await browser.close();
 server.close();
