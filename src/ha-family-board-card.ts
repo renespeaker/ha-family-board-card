@@ -3697,7 +3697,8 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
                       const leftPct = (e.col / e.cols) * 100;
                       const widthPct = ((e.span ?? 1) / e.cols) * 100;
                       const tent = this._isTentative(e);
-                      const slim = h < 24; // very short events: single-line strip on top
+                      // very short events: single-line strip on top (simple mode: bigger type needs more room)
+                      const slim = h < (this._config.simple === true ? 40 : 24);
                       const canDrag = this._draggable(e);
                       if (slim && e.cols === 1 && !dragging) {
                         top = Math.max(top, lastSlimBottom + 1);
@@ -9105,6 +9106,15 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
       flex-wrap: wrap;
       gap: 8px;
       justify-content: center;
+    }
+    .qrbtns button {
+      border: 2px solid transparent;
+      border-radius: 8px;
+      padding: 6px 12px;
+      cursor: pointer;
+      font: inherit;
+      font-size: 13px;
+      font-weight: 600;
     }
     .qrbtns button[aria-pressed="true"] {
       border-color: var(--fb-accent, var(--primary-color));

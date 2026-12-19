@@ -412,7 +412,7 @@ function e(e,t,a,i){var n,s=arguments.length,r=s<3?t:null===i?i=Object.getOwnPro
                         >
                       </div>
                     `})}
-                ${(()=>{let e=-1/0;return l.events.filter(e=>e.endMin>i&&e.startMin<n).map(a=>{const{sMin:n,eMin:s,dragging:r}=this._dragPreview(a);let o=(n-i)*t;const l=Math.max((s-n)*t-3,16),d=this._eventColor(a),c=a.col/a.cols*100,h=(a.span??1)/a.cols*100,p=this._isTentative(a),u=l<24,_=this._draggable(a);return u&&1===a.cols&&!r&&(o=Math.max(o,e+1),e=o+l),H`
+                ${(()=>{let e=-1/0;return l.events.filter(e=>e.endMin>i&&e.startMin<n).map(a=>{const{sMin:n,eMin:s,dragging:r}=this._dragPreview(a);let o=(n-i)*t;const l=Math.max((s-n)*t-3,16),d=this._eventColor(a),c=a.col/a.cols*100,h=(a.span??1)/a.cols*100,p=this._isTentative(a),u=l<(!0===this._config.simple?40:24),_=this._draggable(a);return u&&1===a.cols&&!r&&(o=Math.max(o,e+1),e=o+l),H`
                         <div
                           class="event ${this._isPast(a)?"past":""} ${p?"tentative":""} ${u?"slim":""} ${_?"draggable":""} ${r?"dragging":""}"
                           tabindex="0"
@@ -4208,6 +4208,15 @@ function e(e,t,a,i){var n,s=arguments.length,r=s<3?t:null===i?i=Object.getOwnPro
       flex-wrap: wrap;
       gap: 8px;
       justify-content: center;
+    }
+    .qrbtns button {
+      border: 2px solid transparent;
+      border-radius: 8px;
+      padding: 6px 12px;
+      cursor: pointer;
+      font: inherit;
+      font-size: 13px;
+      font-weight: 600;
     }
     .qrbtns button[aria-pressed="true"] {
       border-color: var(--fb-accent, var(--primary-color));

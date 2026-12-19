@@ -30,6 +30,14 @@
 <td valign="top"><b>Where everyone really was</b> – today's real places under the plan in the timeline<br><img src="docs/preview-presence-en.png" alt="Family Board Card – Where everyone really was"></td>
 </tr>
 <tr>
+<td valign="top"><b>To-dos, lists and meals</b> – tick off on the board, the meal of the day on top, shopping and household lists below<br><img src="docs/preview-tasks-en.png" alt="Family Board Card – To-dos, lists and meals"></td>
+<td valign="top"><b>Tasks view</b> – a column per person: overdue, today, coming up<br><img src="docs/preview-tasks-view-en.png" alt="Family Board Card – Tasks view"></td>
+</tr>
+<tr>
+<td valign="top"><b>Simple mode</b> – big type and big targets for grandparents and children (`simple`)<br><img src="docs/preview-simple-en.png" alt="Family Board Card – Simple mode"></td>
+<td valign="top"><b>QR code in the event</b> – scan it to add the event to your phone, or to find the way (`event_qr`)<br><img src="docs/preview-qr-en.png" alt="Family Board Card – QR code in the event"></td>
+</tr>
+<tr>
 <td valign="top"><b>Planner</b> – a dotted notebook page, index cards<br><img src="docs/preview-style-planner-en.png" alt="Family Board Card – Planner"></td>
 <td valign="top"><b>Blueprint</b> – an architect's drawing<br><img src="docs/preview-style-blueprint-en.png" alt="Family Board Card – Blueprint"></td>
 </tr>

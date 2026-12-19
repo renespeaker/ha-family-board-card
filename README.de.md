@@ -30,6 +30,14 @@
 <td valign="top"><b>Wo alle wirklich waren</b> – die echten Orte von heute unter dem Plan im Zeitstrahl<br><img src="docs/preview-presence.png" alt="Family Board Card – Wo alle wirklich waren"></td>
 </tr>
 <tr>
+<td valign="top"><b>To-dos, Listen und Essen</b> – abhaken auf dem Board, das Essen des Tages oben, Einkaufs- und Haushaltsliste darunter<br><img src="docs/preview-tasks.png" alt="Family Board Card – To-dos, Listen und Essen"></td>
+<td valign="top"><b>Ansicht Aufgaben</b> – eine Spalte pro Person: überfällig, heute, demnächst<br><img src="docs/preview-tasks-view.png" alt="Family Board Card – Ansicht Aufgaben"></td>
+</tr>
+<tr>
+<td valign="top"><b>Einfach-Modus</b> – große Schrift und große Flächen für Großeltern und Kinder (`simple`)<br><img src="docs/preview-simple.png" alt="Family Board Card – Einfach-Modus"></td>
+<td valign="top"><b>QR-Code im Termin</b> – scannen und den Termin aufs eigene Handy holen oder den Weg finden (`event_qr`)<br><img src="docs/preview-qr.png" alt="Family Board Card – QR-Code im Termin"></td>
+</tr>
+<tr>
 <td valign="top"><b>Planer</b> – Notizbuch mit Punktraster, Karteikarten<br><img src="docs/preview-style-planner.png" alt="Family Board Card – Planer"></td>
 <td valign="top"><b>Bauplan</b> – wie eine Architekten-Zeichnung<br><img src="docs/preview-style-blueprint.png" alt="Family Board Card – Bauplan"></td>
 </tr>
