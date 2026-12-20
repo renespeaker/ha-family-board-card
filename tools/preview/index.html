@@ -1,218 +1,585 @@
-<!doctype html><html><head><meta charset="utf-8">
-<style>
-  body { margin:0; background:#f4f6f9; font-family: Roboto, "Segoe UI", system-ui, sans-serif; }
-  #root { padding: 0; }
-  body {
-    --ha-card-background: #fff; --card-background-color: #fff;
-    --primary-text-color:#212121; --secondary-text-color:#727272;
-    --divider-color:#e0e0e0; --secondary-background-color:#f5f5f5; --primary-background-color:#f4f6f9;
-    --primary-color:#03a9f4; --error-color:#db4437; --warning-color:#ffa600;
-    --ha-card-border-radius:12px; --ha-card-box-shadow:0 2px 8px rgba(0,0,0,.09);
-    display:block;
-  }
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      body {
+        margin: 0;
+        background: #f4f6f9;
+        font-family: Roboto, "Segoe UI", system-ui, sans-serif;
+      }
+      #root {
+        padding: 0;
+      }
+      body {
+        --ha-card-background: #fff;
+        --card-background-color: #fff;
+        --primary-text-color: #212121;
+        --secondary-text-color: #727272;
+        --divider-color: #e0e0e0;
+        --secondary-background-color: #f5f5f5;
+        --primary-background-color: #f4f6f9;
+        --primary-color: #03a9f4;
+        --error-color: #db4437;
+        --warning-color: #ffa600;
+        --ha-card-border-radius: 12px;
+        --ha-card-box-shadow: 0 2px 8px rgba(0, 0, 0, 0.09);
+        display: block;
+      }
 
-  body.dark { background:#111111; }
-  body.dark {
-    --ha-card-background:#1c1c1c; --card-background-color:#1c1c1c;
-    --primary-text-color:#e1e1e1; --secondary-text-color:#9b9b9b;
-    --divider-color:rgba(225,225,225,.12); --secondary-background-color:#202020; --primary-background-color:#111111;
-    --primary-color:#03a9f4; --error-color:#db4437; --warning-color:#ffa600;
-    --text-primary-color:#212121; --state-icon-color:#a1a1a1;
-    --ha-card-box-shadow:0 2px 8px rgba(0,0,0,.5);
-  }
-  ha-card, family-board-card::part(card) { }
-</style></head><body>
-<div id="root"></div>
-<script type="module">
-import "../../dist/ha-family-board-card.js";
-// Stand-in for HA's <ha-icon>: the real Material Design Icons (as in HA), at
-// the size HA gives them, so layout checks and README screenshots see what
-// users see. An unknown name falls back to a grey dot.
-import * as MDI from "../../node_modules/@mdi/js/mdi.js";
-const mdiPath = (name) =>
-  MDI["mdi" + String(name || "").replace(/^mdi:/, "").replace(/(^|-)([a-z0-9])/g, (_, __, c) => c.toUpperCase())];
-customElements.define("ha-icon", class extends HTMLElement {
-  static get observedAttributes() { return ["icon"]; }
-  set icon(v) { this._icon = v; this._draw(); }
-  get icon() { return this._icon ?? this.getAttribute("icon"); }
-  attributeChangedCallback() { this._draw(); }
-  connectedCallback() {
-    Object.assign(this.style, { display: "inline-flex", flex: "none", verticalAlign: "middle",
-      width: "var(--mdc-icon-size, 24px)", height: "var(--mdc-icon-size, 24px)" });
-    this._draw();
-  }
-  _draw() {
-    const d = mdiPath(this.icon);
-    this.innerHTML = d
-      ? `<svg viewBox="0 0 24 24" width="100%" height="100%" fill="currentColor" aria-hidden="true"><path d="${d}"/></svg>`
-      : `<span style="display:block;width:100%;height:100%;border-radius:50%;background:currentColor;opacity:.35"></span>`;
-  }
-});
-const Q = new URLSearchParams(location.search);
-if (Q.has("dark")) document.body.classList.add("dark");
-const lang = Q.get("lang") || "de";
-const T = lang === "de"
-  ? { home:"Homeoffice", office:"Büro", school:"Schule", breakt:"Pause", sport:"Sport",
-      swim:"Schwimmen", lunch:"Mittagessen", nap:"Mittagsschlaf", free:"Freispiel",
-      bfast:"offenes Frühstück", music:"Musikschule", doc:"Kinderarzt", pickup:"Abholen", ride:"Ben: Mia abholen",
-      care:"Betreuung", pool:"Hallenbad", bday:"Geburtstag Oma (1946)", title:"Familienplan",
-      bin:"Gelbe Tonne", hol:"Herbstferien", parents:"Elternabend" }
-  : { home:"Home office", office:"Office", school:"School", breakt:"Break", sport:"Sport",
-      swim:"Swimming", lunch:"Lunch", nap:"Nap", free:"Free play",
-      bfast:"Open breakfast", music:"Music school", doc:"Pediatrician", pickup:"Pick-up", ride:"Ben: pick up Mia",
-      care:"After-school care", pool:"Swimming pool", bday:"Grandma's birthday (1946)", title:"Family board",
-      bin:"Recycling bin", hol:"Autumn break", parents:"Parents' evening" };
+      body.dark {
+        background: #111111;
+      }
+      body.dark {
+        --ha-card-background: #1c1c1c;
+        --card-background-color: #1c1c1c;
+        --primary-text-color: #e1e1e1;
+        --secondary-text-color: #9b9b9b;
+        --divider-color: rgba(225, 225, 225, 0.12);
+        --secondary-background-color: #202020;
+        --primary-background-color: #111111;
+        --primary-color: #03a9f4;
+        --error-color: #db4437;
+        --warning-color: #ffa600;
+        --text-primary-color: #212121;
+        --state-icon-color: #a1a1a1;
+        --ha-card-box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+      }
+      ha-card,
+      family-board-card::part(card) {
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module">
+      import "../../dist/ha-family-board-card.js";
+      // Stand-in for HA's <ha-icon>: the real Material Design Icons (as in HA), at
+      // the size HA gives them, so layout checks and README screenshots see what
+      // users see. An unknown name falls back to a grey dot.
+      import * as MDI from "../../node_modules/@mdi/js/mdi.js";
+      const mdiPath = (name) =>
+        MDI[
+          "mdi" +
+            String(name || "")
+              .replace(/^mdi:/, "")
+              .replace(/(^|-)([a-z0-9])/g, (_, __, c) => c.toUpperCase())
+        ];
+      customElements.define(
+        "ha-icon",
+        class extends HTMLElement {
+          static get observedAttributes() {
+            return ["icon"];
+          }
+          set icon(v) {
+            this._icon = v;
+            this._draw();
+          }
+          get icon() {
+            return this._icon ?? this.getAttribute("icon");
+          }
+          attributeChangedCallback() {
+            this._draw();
+          }
+          connectedCallback() {
+            Object.assign(this.style, {
+              display: "inline-flex",
+              flex: "none",
+              verticalAlign: "middle",
+              width: "var(--mdc-icon-size, 24px)",
+              height: "var(--mdc-icon-size, 24px)",
+            });
+            this._draw();
+          }
+          _draw() {
+            const d = mdiPath(this.icon);
+            this.innerHTML = d
+              ? `<svg viewBox="0 0 24 24" width="100%" height="100%" fill="currentColor" aria-hidden="true"><path d="${d}"/></svg>`
+              : `<span style="display:block;width:100%;height:100%;border-radius:50%;background:currentColor;opacity:.35"></span>`;
+          }
+        },
+      );
+      const Q = new URLSearchParams(location.search);
+      if (Q.has("dark")) document.body.classList.add("dark");
+      const lang = Q.get("lang") || "de";
+      const T =
+        lang === "de"
+          ? {
+              home: "Homeoffice",
+              office: "Büro",
+              school: "Schule",
+              breakt: "Pause",
+              sport: "Sport",
+              swim: "Schwimmen",
+              lunch: "Mittagessen",
+              nap: "Mittagsschlaf",
+              free: "Freispiel",
+              bfast: "offenes Frühstück",
+              music: "Musikschule",
+              doc: "Kinderarzt",
+              pickup: "Abholen",
+              ride: "Ben: Mia abholen",
+              care: "Betreuung",
+              pool: "Hallenbad",
+              bday: "Geburtstag Oma (1946)",
+              title: "Familienplan",
+              bin: "Gelbe Tonne",
+              hol: "Herbstferien",
+              parents: "Elternabend",
+            }
+          : {
+              home: "Home office",
+              office: "Office",
+              school: "School",
+              breakt: "Break",
+              sport: "Sport",
+              swim: "Swimming",
+              lunch: "Lunch",
+              nap: "Nap",
+              free: "Free play",
+              bfast: "Open breakfast",
+              music: "Music school",
+              doc: "Pediatrician",
+              pickup: "Pick-up",
+              ride: "Ben: pick up Mia",
+              care: "After-school care",
+              pool: "Swimming pool",
+              bday: "Grandma's birthday (1946)",
+              title: "Family board",
+              bin: "Recycling bin",
+              hol: "Autumn break",
+              parents: "Parents' evening",
+            };
 
-const base = new Date(); base.setHours(0,0,0,0);
-const day = i => new Date(base.getFullYear(), base.getMonth(), base.getDate() - ((base.getDay()+6)%7) + i);
-const at = (i,h,m) => { const d=day(i); return new Date(d.getFullYear(),d.getMonth(),d.getDate(),h,m).toISOString(); };
-let n = 0;
-const E=(i,s,h1,m1,h2,m2,location)=>({uid:"u"+(n++),summary:s,location,start:{dateTime:at(i,h1,m1)},end:{dateTime:at(i,h2,m2)}});
-const todayIdx = (new Date().getDay()+6)%7;
-const t = todayIdx;
-
-const cal = {
-  "calendar.anna":[ E(t,T.home,8,0,16,0), E(t,T.pickup,16,30,17,0),
-                    E(t+1,T.office,9,0,17,0), E(t-1,T.office,9,0,17,0) ],
-  "calendar.ben":[  E(t,T.office,9,0,17,30), E(t+1,T.home,8,0,16,0), E(t-1,T.office,9,0,17,0) ],
-  "calendar.mia":[  E(t,T.school,8,0,8,45), E(t,T.school,8,45,9,30), E(t,T.breakt,9,30,9,50),
-                    E(t,T.sport,9,50,10,35), E(t,T.swim,10,45,11,30,T.pool), E(t,T.lunch,12,0,12,45),
-                    E(t,T.music,15,0,16,0), E(t,T.ride,16,0,16,30), E(t+1,T.school,8,0,13,0), E(t-1,T.school,8,0,13,0) ],
-  "calendar.leon":[ E(t,T.bfast,7,0,9,0), E(t,T.free,9,0,11,30), E(t,T.lunch,11,30,12,15),
-                    E(t,T.nap,12,15,14,0), E(t,T.care,14,0,16,0),
-                    E(t+1,T.care,8,0,16,0), E(t-1,T.care,8,0,16,0) ],
-};
-const D = (i) => { const d = day(i); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; };
-const A = (i,j,s) => ({uid:"a"+(n++),summary:s,start:{date:D(i)},end:{date:D(j)}});
-cal["calendar.muell"] = [A(t,t+1,T.bin), A(t+7,t+8,T.bin)];
-cal["calendar.ferien"] = [A(t+1,t+6,T.hol)];
-cal["calendar.familie"] = [E(t,T.parents,19,0,20,30), A(t+9,t+10,T.bday)];
-const person = (n,s,since)=>({state:s,attributes:{friendly_name:n},
-  last_changed: new Date(base.getFullYear(),base.getMonth(),base.getDate(),...(since||[0,0])).toISOString()});
-// the companion-app extras (phone=1): pin board, wall message, presence, a phone for Ben
-const PHONE = lang === "de"
-  ? { pins: ["Oma ruft heute Abend an", "Schlüssel liegt beim Nachbarn", "Turnbeutel für Mia!"], msg: "Ben: Bin um 18:30 da, Stau auf der A3" }
-  : { pins: ["Grandma calls tonight", "Key is with the neighbours", "Gym bag for Mia!"], msg: "Ben: Home at 6:30, traffic on the highway" };
-// task lists (tasks=1): due today, one overdue, one for later in the week
-const TASKS = lang === "de"
-  ? { "todo.ben": [["Zimmer aufräumen", -1], ["Hausaufgaben", 0]], "todo.mia": [["Ranzen packen", 0], ["Flöte üben", 0]],
-      "todo.einkauf": [["Milch"], ["Brot"], ["Äpfel"]], "todo.haushalt": [["Glühbirne Flur"], ["Spülmaschine ausräumen"]] }
-  : { "todo.ben": [["Tidy up room", -1], ["Homework", 0]], "todo.mia": [["Pack school bag", 0], ["Practise flute", 0]],
-      "todo.einkauf": [["Milk"], ["Bread"], ["Apples"]], "todo.haushalt": [["Hallway bulb"], ["Empty dishwasher"]] };
-// meal plan (tasks=1): one dish a day, ingredients in the description
-const MEALS = lang === "de"
-  ? [["Spaghetti Bolognese", "Spaghetti\nHackfleisch\nTomaten"], ["Linsensuppe", "Zutaten:\nLinsen\nKarotten\nWürstchen"], ["Pfannkuchen", "- Mehl\n- Eier\n- Milch"]]
-  : [["Spaghetti bolognese", "- Spaghetti\n- Minced meat\n- Tomatoes"], ["Lentil soup", "Ingredients:\nLentils\nCarrots\nSausages"], ["Pancakes", "- Flour\n- Eggs\n- Milk"]];
-cal["calendar.essen"] = Array.from({length:7},(_,k)=>{ const [s,d]=MEALS[(k+1)%MEALS.length]; return {...A(t-3+k,t-2+k,s), description:d}; });
-const hass = {
-  themes:{ darkMode: Q.has("dark"), themes:{
-    "Sunset": { "primary-color":"#e8590c", "accent-color":"#e8590c",
-      modes:{ light:{ "card-background-color":"#fff8f1", "primary-text-color":"#3d2516", "secondary-text-color":"#8a5a3c", "divider-color":"#f1d9c4", "primary-background-color":"#fdf0e4" },
-              dark:{ "card-background-color":"#2a1d17", "primary-text-color":"#fbe9dc", "secondary-text-color":"#d1a58a", "divider-color":"#4a3328", "primary-background-color":"#1c130f" } } },
-    "Forest": { "primary-color":"#2f9e44", "card-background-color":"#f3f8f1", "primary-text-color":"#1e2b1c", "secondary-text-color":"#56704f", "divider-color":"#d5e5cf" } } },
-  locale:{language:lang,time_format:lang==="de"?"24":"12"},
-  states:{
-    "person.anna":person("Anna","home",[-14,0]), "person.ben":person("Ben","not_home",[8,25]),
-    "person.mia":person("Mia","home",[9,40]),   "person.leon":Q.has("phone")?person("Leon","Kita",[7,30]):person("Leon","home",[-14,0]),
-    "todo.pinnwand":{state:"3",attributes:{friendly_name:"Pinnwand"},last_changed:base.toISOString()},
-    "todo.ben":{state:"2",attributes:{friendly_name:"Ben"},last_changed:base.toISOString()},
-    "todo.mia":{state:"2",attributes:{friendly_name:"Mia",supported_features:31},last_changed:base.toISOString()},
-    "todo.einkauf":{state:"3",attributes:{friendly_name:lang==="de"?"Einkauf":"Shopping"},last_changed:base.toISOString()},
-    "todo.haushalt":{state:"2",attributes:{friendly_name:lang==="de"?"Haushalt":"Household"},last_changed:base.toISOString()},
-    "calendar.essen":{state:"off",attributes:{friendly_name:lang==="de"?"Essensplan":"Meal plan",supported_features:0}},
-    "input_text.wand":{state:PHONE.msg,attributes:{},last_changed:new Date(Date.now()-8*60000).toISOString()},
-    "sensor.ben_home":{state:"24",attributes:{unit_of_measurement:"min"}},
-    "calendar.anna":{state:"on",attributes:{friendly_name:"Anna",supported_features:Q.has("writable")?7:0}},
-    "calendar.ben":{state:"on",attributes:{friendly_name:"Ben",supported_features:0}},
-    "calendar.mia":{state:"on",attributes:{friendly_name:"Mia",supported_features:0}},
-    "calendar.leon":{state:"on",attributes:{friendly_name:"Leon",supported_features:0}},
-    "weather.home":{state:"rainy",attributes:{friendly_name:"Home"}},
-    "calendar.muell":{state:"off",attributes:{friendly_name:"Abfall",supported_features:0}},
-    "calendar.ferien":{state:"off",attributes:{friendly_name:"Schulferien",supported_features:0}},
-    "calendar.familie":{state:"off",attributes:{friendly_name:"Familie",supported_features:0}},
-  },
-  callApi: async(_m,path)=>cal[path.split("?")[0].replace("calendars/","")]||[],
-  services: { notify: { mobile_app_bens_phone: {} } },
-  callService: async(domain, service, data) => { console.log("service", domain, service, JSON.stringify(data)); },
-  callWS: async(msg)=>{
-    if (msg.type === "todo/item/list" && TASKS[msg.entity_id])
-      return { items: TASKS[msg.entity_id].map(([summary, d], i) => ({ uid: msg.entity_id + i, summary, status: "needs_action", ...(d === undefined ? {} : { due: D(t + d) }) })) };
-    if (msg.type === "todo/item/list")
-      return { items: PHONE.pins.map((summary, i) => ({ uid: "pin" + i, summary, status: "needs_action" })) };
-    if (msg.type === "history/history_during_period") {
-      const lu = (h, m) => new Date(base.getFullYear(), base.getMonth(), base.getDate(), h, m).getTime() / 1000;
-      return {
-        "person.mia": [{ s: "home", lu: lu(0, 0) }, { s: T.school, lu: lu(7, 48) }, { s: "home", lu: lu(9, 40) }],
-        "person.ben": [{ s: "home", lu: lu(0, 0) }, { s: "not_home", lu: lu(8, 25) }, { s: T.office, lu: lu(8, 52) }],
-        "person.anna": [{ s: "home", lu: lu(0, 0) }],
-        "person.leon": [{ s: "home", lu: lu(0, 0) }, { s: "Kita", lu: lu(7, 30) }],
+      const base = new Date();
+      base.setHours(0, 0, 0, 0);
+      const day = (i) =>
+        new Date(
+          base.getFullYear(),
+          base.getMonth(),
+          base.getDate() - ((base.getDay() + 6) % 7) + i,
+        );
+      const at = (i, h, m) => {
+        const d = day(i);
+        return new Date(d.getFullYear(), d.getMonth(), d.getDate(), h, m).toISOString();
       };
-    }
-    if (msg.type === "media_source/browse_media")
-      return { children: ["sea","hills","dusk"].map(n=>({media_class:"image",media_content_id:`${msg.media_content_id}/${n}.jpg`})) };
-    if (msg.type === "media_source/resolve_media") return { url: PHOTO(msg.media_content_id) };
-    if (msg.service !== "get_forecasts") return {};
-    const conds = ["rainy","sunny","partlycloudy","cloudy","lightning-rainy","snowy","sunny"];
-    const forecast = Array.from({length:10},(_,i)=>({
-      datetime: new Date(base.getFullYear(),base.getMonth(),base.getDate()+i,12).toISOString(),
-      condition: conds[i%conds.length], temperature: 24-i, templow: 13-i }));
-    return { response: { "weather.home": { forecast } } };
-  },
-};
-// drawn stand-ins for family photos: sky, sun and hills
-const PHOTO = (id) => {
-  const k = ["sea","hills","dusk"].findIndex(n=>id.includes(n));
-  const [a,b,c] = [["#7dd3fc","#fde68a","#0ea5e9"],["#bae6fd","#fef3c7","#16a34a"],["#fb923c","#fde047","#7c3aed"]][Math.max(k,0)];
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><rect width="1200" height="800" fill="url(#g)"/><circle cx="900" cy="230" r="90" fill="#fff7" /><path d="M0 560 Q300 420 600 540 T1200 500 V800 H0Z" fill="${c}"/></svg>`;
-  return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
-};
-const el=document.createElement("family-board-card");
-el.setConfig({
-  type:"custom:family-board-card",
-  title: T.title,
-  view: Q.get("view") || "day",
-  views:["now","day","timeline","week","month","agenda",...(Q.has("tasks")?["tasks"]:[])],
-  weather_entity: Q.has("noweather") ? undefined : "weather.home",
-  family_calendars: Q.has("nofamily") ? undefined : ["calendar.muell","calendar.ferien","calendar.familie"],
-  calendars: { "calendar.muell": { icon: "mdi:trash-can", color: "#EAB308" },
-               "calendar.ferien": { icon: "mdi:beach", color: "#22C55E" } },
-  swipe: Q.has("swipe"),
-  week_dates: Q.has("dates"),
-  ha_theme: Q.get("theme") || undefined,
-  show_search: Q.has("search"),
-  task_check: Q.has("tasks"),
-  show_overdue: Q.has("tasks"),
-  lists: Q.has("tasks") ? ["todo.einkauf", "todo.haushalt"] : undefined,
-  meal_calendars: Q.has("tasks") ? "calendar.essen" : undefined,
-  shopping_list: Q.has("tasks") ? "todo.einkauf" : undefined,
-  quick_add: Q.has("tasks"),
-  event_qr: Q.has("qr"),
-  simple: Q.has("simple"),
-  background_image: Q.has("bg") ? "media-source://media_source/local/fotos/hills.jpg" : undefined,
-  full_height: Q.has("full"),
-  pinboard: Q.has("phone") ? "todo.pinnwand" : undefined,
-  message_entity: Q.has("phone") ? "input_text.wand" : undefined,
-  show_presence: Q.has("phone"),
-  ride_push: Q.has("phone") ? 15 : undefined,
-  style: Q.get("style") || undefined,
-  palette: Q.get("palette") || undefined,
-  birthday_age: true,
-  screensaver_media: Q.has("saver") ? "media-source://media_source/local/fotos" : undefined,
-  screensaver_after: 1,
-  night_start: Q.has("night") ? "21:00" : undefined,
-  night_end: Q.has("night") ? "06:30" : undefined,
-  countdowns: lang === "de" ? ["ferien", "geburtstag"] : ["break", "birthday"],
-  show_focus: !Q.has("slim"), auto_icons:true, slim_header: Q.has("slim"), show_alerts: Q.has("alerts"), late_warning: Q.has("late") ? 30 : undefined, gap_min:60,
-  background_hours: 3, start_hour:7, end_hour:18, trim_hours:false,
-  hour_height: 64, hour_width: 110, time_grid:15,
-  persons:[
-    {name:"Anna",person:"person.anna",calendar:"calendar.anna",driver:Q.has("rides")},
-    {name:"Ben",person:"person.ben",calendar:"calendar.ben",driver:Q.has("rides"),tasks:Q.has("tasks")?"todo.ben":undefined,
-     notify:Q.has("phone")?"mobile_app_bens_phone":undefined, eta:Q.has("phone")?"sensor.ben_home":undefined},
-    {name:"Mia",person:"person.mia",calendar:"calendar.mia",tasks:Q.has("tasks")?"todo.mia":undefined},
-    {name:"Leon",person:"person.leon",calendar:"calendar.leon"},
-  ],
-});
-el.hass=hass;
-document.getElementById("root").appendChild(el);
-</script></body></html>
+      let n = 0;
+      const E = (i, s, h1, m1, h2, m2, location) => ({
+        uid: "u" + n++,
+        summary: s,
+        location,
+        start: { dateTime: at(i, h1, m1) },
+        end: { dateTime: at(i, h2, m2) },
+      });
+      const todayIdx = (new Date().getDay() + 6) % 7;
+      const t = todayIdx;
+
+      const cal = {
+        "calendar.anna": [
+          E(t, T.home, 8, 0, 16, 0),
+          E(t, T.pickup, 16, 30, 17, 0),
+          E(t + 1, T.office, 9, 0, 17, 0),
+          E(t - 1, T.office, 9, 0, 17, 0),
+        ],
+        "calendar.ben": [
+          E(t, T.office, 9, 0, 17, 30),
+          E(t + 1, T.home, 8, 0, 16, 0),
+          E(t - 1, T.office, 9, 0, 17, 0),
+        ],
+        "calendar.mia": [
+          E(t, T.school, 8, 0, 8, 45),
+          E(t, T.school, 8, 45, 9, 30),
+          E(t, T.breakt, 9, 30, 9, 50),
+          E(t, T.sport, 9, 50, 10, 35),
+          E(t, T.swim, 10, 45, 11, 30, T.pool),
+          E(t, T.lunch, 12, 0, 12, 45),
+          E(t, T.music, 15, 0, 16, 0),
+          E(t, T.ride, 16, 0, 16, 30),
+          E(t + 1, T.school, 8, 0, 13, 0),
+          E(t - 1, T.school, 8, 0, 13, 0),
+        ],
+        "calendar.leon": [
+          E(t, T.bfast, 7, 0, 9, 0),
+          E(t, T.free, 9, 0, 11, 30),
+          E(t, T.lunch, 11, 30, 12, 15),
+          E(t, T.nap, 12, 15, 14, 0),
+          E(t, T.care, 14, 0, 16, 0),
+          E(t + 1, T.care, 8, 0, 16, 0),
+          E(t - 1, T.care, 8, 0, 16, 0),
+        ],
+      };
+      const D = (i) => {
+        const d = day(i);
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+      };
+      const A = (i, j, s) => ({
+        uid: "a" + n++,
+        summary: s,
+        start: { date: D(i) },
+        end: { date: D(j) },
+      });
+      cal["calendar.muell"] = [A(t, t + 1, T.bin), A(t + 7, t + 8, T.bin)];
+      cal["calendar.ferien"] = [A(t + 1, t + 6, T.hol)];
+      cal["calendar.familie"] = [E(t, T.parents, 19, 0, 20, 30), A(t + 9, t + 10, T.bday)];
+      const person = (n, s, since) => ({
+        state: s,
+        attributes: { friendly_name: n, user_id: "u-" + n.toLowerCase() },
+        last_changed: new Date(
+          base.getFullYear(),
+          base.getMonth(),
+          base.getDate(),
+          ...(since || [0, 0]),
+        ).toISOString(),
+      });
+      // the companion-app extras (phone=1): pin board, wall message, presence, a phone for Ben
+      const PHONE =
+        lang === "de"
+          ? {
+              pins: [
+                "Oma ruft heute Abend an",
+                "Schlüssel liegt beim Nachbarn",
+                "Turnbeutel für Mia!",
+              ],
+              msg: "Ben: Bin um 18:30 da, Stau auf der A3",
+            }
+          : {
+              pins: ["Grandma calls tonight", "Key is with the neighbours", "Gym bag for Mia!"],
+              msg: "Ben: Home at 6:30, traffic on the highway",
+            };
+      // task lists (tasks=1): due today, one overdue, one for later in the week
+      const TASKS =
+        lang === "de"
+          ? {
+              "todo.ben": [
+                ["Zimmer aufräumen", -1],
+                ["Hausaufgaben", 0],
+              ],
+              "todo.mia": [
+                ["Ranzen packen", 0],
+                ["Flöte üben", 0],
+              ],
+              "todo.einkauf": [["Milch"], ["Brot"], ["Äpfel"]],
+              "todo.haushalt": [["Glühbirne Flur"], ["Spülmaschine ausräumen"]],
+            }
+          : {
+              "todo.ben": [
+                ["Tidy up room", -1],
+                ["Homework", 0],
+              ],
+              "todo.mia": [
+                ["Pack school bag", 0],
+                ["Practise flute", 0],
+              ],
+              "todo.einkauf": [["Milk"], ["Bread"], ["Apples"]],
+              "todo.haushalt": [["Hallway bulb"], ["Empty dishwasher"]],
+            };
+      // meal plan (tasks=1): one dish a day, ingredients in the description
+      const MEALS =
+        lang === "de"
+          ? [
+              ["Spaghetti Bolognese", "Spaghetti\nHackfleisch\nTomaten"],
+              ["Linsensuppe", "Zutaten:\nLinsen\nKarotten\nWürstchen"],
+              ["Pfannkuchen", "- Mehl\n- Eier\n- Milch"],
+            ]
+          : [
+              ["Spaghetti bolognese", "- Spaghetti\n- Minced meat\n- Tomatoes"],
+              ["Lentil soup", "Ingredients:\nLentils\nCarrots\nSausages"],
+              ["Pancakes", "- Flour\n- Eggs\n- Milk"],
+            ];
+      cal["calendar.essen"] = Array.from({ length: 7 }, (_, k) => {
+        const [s, d] = MEALS[(k + 1) % MEALS.length];
+        return { ...A(t - 3 + k, t - 2 + k, s), description: d };
+      });
+      const hass = {
+        themes: {
+          darkMode: Q.has("dark"),
+          themes: {
+            Sunset: {
+              "primary-color": "#e8590c",
+              "accent-color": "#e8590c",
+              modes: {
+                light: {
+                  "card-background-color": "#fff8f1",
+                  "primary-text-color": "#3d2516",
+                  "secondary-text-color": "#8a5a3c",
+                  "divider-color": "#f1d9c4",
+                  "primary-background-color": "#fdf0e4",
+                },
+                dark: {
+                  "card-background-color": "#2a1d17",
+                  "primary-text-color": "#fbe9dc",
+                  "secondary-text-color": "#d1a58a",
+                  "divider-color": "#4a3328",
+                  "primary-background-color": "#1c130f",
+                },
+              },
+            },
+            Forest: {
+              "primary-color": "#2f9e44",
+              "card-background-color": "#f3f8f1",
+              "primary-text-color": "#1e2b1c",
+              "secondary-text-color": "#56704f",
+              "divider-color": "#d5e5cf",
+            },
+          },
+        },
+        locale: { language: lang, time_format: lang === "de" ? "24" : "12" },
+        user: { id: Q.get("user") || "u-kiosk", is_admin: true },
+        states: {
+          "person.anna": person("Anna", "home", [-14, 0]),
+          "person.ben": person("Ben", "not_home", [8, 25]),
+          "person.mia": person("Mia", "home", [9, 40]),
+          "person.leon": Q.has("phone")
+            ? person("Leon", "Kita", [7, 30])
+            : person("Leon", "home", [-14, 0]),
+          "todo.pinnwand": {
+            state: "3",
+            attributes: { friendly_name: "Pinnwand" },
+            last_changed: base.toISOString(),
+          },
+          "todo.ben": {
+            state: "2",
+            attributes: { friendly_name: "Ben" },
+            last_changed: base.toISOString(),
+          },
+          "todo.mia": {
+            state: "2",
+            attributes: { friendly_name: "Mia", supported_features: 31 },
+            last_changed: base.toISOString(),
+          },
+          "todo.einkauf": {
+            state: "3",
+            attributes: { friendly_name: lang === "de" ? "Einkauf" : "Shopping" },
+            last_changed: base.toISOString(),
+          },
+          "todo.haushalt": {
+            state: "2",
+            attributes: { friendly_name: lang === "de" ? "Haushalt" : "Household" },
+            last_changed: base.toISOString(),
+          },
+          "calendar.essen": {
+            state: "off",
+            attributes: {
+              friendly_name: lang === "de" ? "Essensplan" : "Meal plan",
+              supported_features: 0,
+            },
+          },
+          "input_text.wand": {
+            state: PHONE.msg,
+            attributes: {},
+            last_changed: new Date(Date.now() - 8 * 60000).toISOString(),
+          },
+          "sensor.ben_home": { state: "24", attributes: { unit_of_measurement: "min" } },
+          "calendar.anna": {
+            state: "on",
+            attributes: { friendly_name: "Anna", supported_features: Q.has("writable") ? 7 : 0 },
+          },
+          "calendar.ben": {
+            state: "on",
+            attributes: { friendly_name: "Ben", supported_features: 0 },
+          },
+          "calendar.mia": {
+            state: "on",
+            attributes: { friendly_name: "Mia", supported_features: 0 },
+          },
+          "calendar.leon": {
+            state: "on",
+            attributes: { friendly_name: "Leon", supported_features: 0 },
+          },
+          "weather.home": { state: "rainy", attributes: { friendly_name: "Home" } },
+          "calendar.muell": {
+            state: "off",
+            attributes: { friendly_name: "Abfall", supported_features: 0 },
+          },
+          "calendar.ferien": {
+            state: "off",
+            attributes: { friendly_name: "Schulferien", supported_features: 0 },
+          },
+          "calendar.familie": {
+            state: "off",
+            attributes: { friendly_name: "Familie", supported_features: 0 },
+          },
+        },
+        callApi: async (_m, path) => cal[path.split("?")[0].replace("calendars/", "")] || [],
+        services: { notify: { mobile_app_bens_phone: {} } },
+        callService: async (domain, service, data) => {
+          console.log("service", domain, service, JSON.stringify(data));
+        },
+        callWS: async (msg) => {
+          if (msg.type === "todo/item/list" && TASKS[msg.entity_id])
+            return {
+              items: TASKS[msg.entity_id].map(([summary, d], i) => ({
+                uid: msg.entity_id + i,
+                summary,
+                status: "needs_action",
+                ...(d === undefined ? {} : { due: D(t + d) }),
+              })),
+            };
+          if (msg.type === "todo/item/list")
+            return {
+              items: PHONE.pins.map((summary, i) => ({
+                uid: "pin" + i,
+                summary,
+                status: "needs_action",
+              })),
+            };
+          if (msg.type === "history/history_during_period") {
+            const lu = (h, m) =>
+              new Date(base.getFullYear(), base.getMonth(), base.getDate(), h, m).getTime() / 1000;
+            return {
+              "person.mia": [
+                { s: "home", lu: lu(0, 0) },
+                { s: T.school, lu: lu(7, 48) },
+                { s: "home", lu: lu(9, 40) },
+              ],
+              "person.ben": [
+                { s: "home", lu: lu(0, 0) },
+                { s: "not_home", lu: lu(8, 25) },
+                { s: T.office, lu: lu(8, 52) },
+              ],
+              "person.anna": [{ s: "home", lu: lu(0, 0) }],
+              "person.leon": [
+                { s: "home", lu: lu(0, 0) },
+                { s: "Kita", lu: lu(7, 30) },
+              ],
+            };
+          }
+          if (msg.type === "media_source/browse_media")
+            return {
+              children: ["sea", "hills", "dusk"].map((n) => ({
+                media_class: "image",
+                media_content_id: `${msg.media_content_id}/${n}.jpg`,
+              })),
+            };
+          if (msg.type === "media_source/resolve_media")
+            return { url: PHOTO(msg.media_content_id) };
+          if (msg.service !== "get_forecasts") return {};
+          const conds = [
+            "rainy",
+            "sunny",
+            "partlycloudy",
+            "cloudy",
+            "lightning-rainy",
+            "snowy",
+            "sunny",
+          ];
+          const forecast = Array.from({ length: 10 }, (_, i) => ({
+            datetime: new Date(
+              base.getFullYear(),
+              base.getMonth(),
+              base.getDate() + i,
+              12,
+            ).toISOString(),
+            condition: conds[i % conds.length],
+            temperature: 24 - i,
+            templow: 13 - i,
+          }));
+          return { response: { "weather.home": { forecast } } };
+        },
+      };
+      // drawn stand-ins for family photos: sky, sun and hills
+      const PHOTO = (id) => {
+        const k = ["sea", "hills", "dusk"].findIndex((n) => id.includes(n));
+        const [a, b, c] = [
+          ["#7dd3fc", "#fde68a", "#0ea5e9"],
+          ["#bae6fd", "#fef3c7", "#16a34a"],
+          ["#fb923c", "#fde047", "#7c3aed"],
+        ][Math.max(k, 0)];
+        const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><rect width="1200" height="800" fill="url(#g)"/><circle cx="900" cy="230" r="90" fill="#fff7" /><path d="M0 560 Q300 420 600 540 T1200 500 V800 H0Z" fill="${c}"/></svg>`;
+        return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+      };
+      const el = document.createElement("family-board-card");
+      el.setConfig({
+        type: "custom:family-board-card",
+        title: T.title,
+        view: Q.get("view") || "day",
+        views: [
+          "now",
+          "day",
+          "timeline",
+          "week",
+          "month",
+          "agenda",
+          ...(Q.has("tasks") ? ["tasks"] : []),
+        ],
+        weather_entity: Q.has("noweather") ? undefined : "weather.home",
+        family_calendars: Q.has("nofamily")
+          ? undefined
+          : ["calendar.muell", "calendar.ferien", "calendar.familie"],
+        calendars: {
+          "calendar.muell": { icon: "mdi:trash-can", color: "#EAB308" },
+          "calendar.ferien": { icon: "mdi:beach", color: "#22C55E" },
+        },
+        swipe: Q.has("swipe"),
+        week_dates: Q.has("dates"),
+        ha_theme: Q.get("theme") || undefined,
+        show_search: Q.has("search"),
+        task_check: Q.has("tasks"),
+        show_overdue: Q.has("tasks"),
+        lists: Q.has("tasks") ? ["todo.einkauf", "todo.haushalt"] : undefined,
+        meal_calendars: Q.has("tasks") ? "calendar.essen" : undefined,
+        shopping_list: Q.has("tasks") ? "todo.einkauf" : undefined,
+        quick_add: Q.has("tasks"),
+        event_qr: Q.has("qr"),
+        person_filter: Q.has("pf"),
+        show_me: Q.get("me") || undefined,
+        simple: Q.has("simple"),
+        background_image: Q.has("bg")
+          ? "media-source://media_source/local/fotos/hills.jpg"
+          : undefined,
+        full_height: Q.has("full"),
+        pinboard: Q.has("phone") ? "todo.pinnwand" : undefined,
+        message_entity: Q.has("phone") ? "input_text.wand" : undefined,
+        show_presence: Q.has("phone"),
+        ride_push: Q.has("phone") ? 15 : undefined,
+        style: Q.get("style") || undefined,
+        palette: Q.get("palette") || undefined,
+        birthday_age: true,
+        screensaver_media: Q.has("saver") ? "media-source://media_source/local/fotos" : undefined,
+        screensaver_after: 1,
+        night_start: Q.has("night") ? "21:00" : undefined,
+        night_end: Q.has("night") ? "06:30" : undefined,
+        countdowns: lang === "de" ? ["ferien", "geburtstag"] : ["break", "birthday"],
+        show_focus: !Q.has("slim"),
+        auto_icons: true,
+        slim_header: Q.has("slim"),
+        show_alerts: Q.has("alerts"),
+        late_warning: Q.has("late") ? 30 : undefined,
+        gap_min: 60,
+        background_hours: 3,
+        start_hour: 7,
+        end_hour: 18,
+        trim_hours: false,
+        hour_height: 64,
+        hour_width: 110,
+        time_grid: 15,
+        persons: [
+          {
+            name: "Anna",
+            person: "person.anna",
+            calendar: "calendar.anna",
+            driver: Q.has("rides"),
+          },
+          {
+            name: "Ben",
+            person: "person.ben",
+            calendar: "calendar.ben",
+            driver: Q.has("rides"),
+            tasks: Q.has("tasks") ? "todo.ben" : undefined,
+            notify: Q.has("phone") ? "mobile_app_bens_phone" : undefined,
+            eta: Q.has("phone") ? "sensor.ben_home" : undefined,
+          },
+          {
+            name: "Mia",
+            person: "person.mia",
+            calendar: "calendar.mia",
+            tasks: Q.has("tasks") ? "todo.mia" : undefined,
+          },
+          { name: "Leon", person: "person.leon", calendar: "calendar.leon" },
+        ],
+      });
+      el.hass = hass;
+      document.getElementById("root").appendChild(el);
+    </script>
+  </body>
+</html>

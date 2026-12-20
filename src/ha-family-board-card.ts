@@ -141,6 +141,8 @@ export interface FamilyBoardConfig extends LovelaceCardConfig {
   message_entity?: string; // input_text.*: "Name: text" from the phone, shown big on the wall
   message_hours?: number; // how long a wall message stays. default 3
   show_presence?: boolean; // "since 17:10" in the status, and where everyone really was in the timeline
+  person_filter?: boolean; // avatars above the board pick whose plans are shown; each device keeps its pick
+  show_me?: "first" | "only"; // the logged-in Home Assistant user's own person comes first, or alone
   ping_topics?: string[]; // "🍽️ Dinner's ready", "? 🕐 When are you home?" (? = asks for an answer)
   ride_push?: number; // minutes before a ride: push to the driver's phone (countdown on Android). 0 = off
   late_warning?: number; // warn N minutes before an event with a place when that person is still home
@@ -525,6 +527,9 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
   @state() private _loading = false;
   @state() private _fitPx = 0;
   @state() private _shownP: number[] = []; // brought back by hand although away (present_*)
+  @state() private _pick: number[] | null = null; // person_filter: who this device shows (null = not chosen, [] = all)
+  @state() private _narrow = false; // phone-sized screen
+  @state() private _pinsOpen = false; // phone: the pin board is folded into one button
   @state() private _hiddenP: number[] = []; // temporarily hidden persons (header click) // measured px/min when fit_height is on (0 = not measured)
   @state() private _drag?: {
     raw: RawEvent;
@@ -603,6 +608,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
     this._weekOffset = home.week;
     // persons flagged `hidden` start collapsed (the header toggle brings them back)
     this._hiddenP = config.persons.map((p, i) => (p.hidden ? i : -1)).filter((i) => i >= 0);
+    this._loadPick();
     // simple size knobs -> CSS tokens (also overridable via theme/card-mod)
     const colMin = Number(config.col_min_width);
     if (Number.isFinite(colMin) && colMin >= 60) {
@@ -734,9 +740,15 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
     this.addEventListener("touchcancel", this._onSwipeCancel, { passive: true });
     this.addEventListener("click", this._onClickAfterSwipe, true);
     this._scheduleTick();
+    this._measureNarrow();
     // recompute the fit-to-height scaling whenever the card is resized
     if (typeof ResizeObserver !== "undefined") {
-      this._ro = new ResizeObserver(() => requestAnimationFrame(() => this._measureFit()));
+      this._ro = new ResizeObserver(() =>
+        requestAnimationFrame(() => {
+          this._measureFit();
+          this._measureNarrow();
+        }),
+      );
       this._ro.observe(this);
     }
   }
@@ -1026,6 +1038,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
       this._maybeFetchCountdowns();
     }
     if (changed.has("_dialog")) this._manageDialogFocus(changed.get("_dialog") as DialogState);
+    this._syncTabs(changed.has("_view") || changed.has("_config"));
     this._measureFit();
     this._syncHeaderOffset();
     this._maybeScrollToNow();
@@ -2108,8 +2121,38 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
     if (diff === -1) return this._t("yesterday");
     return null;
   }
+  /**
+   * The view switch scrolls sideways when its tabs do not fit (phones): keep
+   * the chosen tab in sight and fade the edge where more tabs wait.
+   */
+  private _syncTabs(viewChanged: boolean): void {
+    const sw = this.renderRoot?.querySelector<HTMLElement>(".switch");
+    if (!sw) return;
+    if (viewChanged) {
+      const on = sw.querySelector<HTMLElement>("button.on");
+      if (on) {
+        const left = on.offsetLeft - sw.offsetLeft;
+        if (left < sw.scrollLeft) sw.scrollLeft = left - 8;
+        else if (left + on.offsetWidth > sw.scrollLeft + sw.clientWidth)
+          sw.scrollLeft = left + on.offsetWidth - sw.clientWidth + 8;
+      }
+    }
+    this._fadeTabs(sw);
+  }
+  private _fadeTabs(sw: HTMLElement): void {
+    const more = sw.scrollWidth - sw.clientWidth;
+    sw.classList.toggle("fade-l", more > 1 && sw.scrollLeft > 1);
+    sw.classList.toggle("fade-r", more > 1 && sw.scrollLeft < more - 1);
+  }
+
+  /** Phone-sized screen: the same 600px line the phone styles use. */
+  private _measureNarrow(): void {
+    this._narrow = window.matchMedia?.("(max-width: 600px)")?.matches === true;
+  }
+
   /** Person temporarily hidden via header click (legend-style toggle). */
   private _isOff(idx: number): boolean {
+    if (this._picked(idx) === false) return true;
     if (this._hiddenP.includes(idx)) return true;
     return this._away(idx) && !this._shownP.includes(idx);
   }
@@ -2131,6 +2174,100 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
       if (!presentInWeek(p.present_from, every, this._weekBounds().monday)) return true;
     }
     return false;
+  }
+
+  /**
+   * The person of the Home Assistant user looking at the card: the person
+   * entity carries the user id. A wall tablet with its own user has none.
+   */
+  private _meIdx(): number {
+    const uid = (this.hass?.user as { id?: string } | undefined)?.id;
+    if (!uid || !this._config.show_me) return -1;
+    return this._persons.findIndex(
+      (p) => !!p.person && this.hass.states[p.person]?.attributes?.user_id === uid,
+    );
+  }
+
+  /** Who is picked on this device: the filter bar's choice, else "only me". */
+  private _pickList(): number[] {
+    if (this._config.person_filter && this._pick) return this._pick;
+    const me = this._meIdx();
+    return this._config.show_me === "only" && me >= 0 ? [me] : [];
+  }
+
+  /** undefined = no pick in force; false = this person is left out. */
+  private _picked(idx: number): boolean | undefined {
+    const list = this._pickList();
+    return list.length ? list.includes(idx) : undefined;
+  }
+
+  /** Columns in the order they are drawn: one's own first with show_me, picked-out ones gone. */
+  private _order(): number[] {
+    const all = this._persons.map((_p, i) => i).filter((i) => this._picked(i) !== false);
+    const me = this._meIdx();
+    return me >= 0 && all.includes(me) ? [me, ...all.filter((i) => i !== me)] : all;
+  }
+
+  /** map over the drawn columns, like persons.map((p, i) => ...) */
+  private _cols<T>(fn: (p: PersonConfig, i: number) => T): T[] {
+    return this._order().map((i) => fn(this._persons[i], i));
+  }
+
+  private get _pickKey(): string {
+    return `family-board-card:pick:${this._persons.map((p) => p.person ?? p.name ?? "").join(",")}`;
+  }
+
+  /** Filter bar tap: the first pick shows that person alone, more add up, "All" resets. */
+  private _pickPerson(idx?: number): void {
+    const now = this._pickList();
+    let next: number[];
+    if (idx === undefined) next = [];
+    else if (now.includes(idx)) next = now.filter((i) => i !== idx);
+    else next = [...now, idx].sort((a, b) => a - b);
+    if (next.length >= this._persons.length) next = [];
+    this._pick = next;
+    this._hiddenP = this._hiddenP.filter((i) => !next.includes(i));
+    try {
+      localStorage.setItem(this._pickKey, JSON.stringify(next));
+    } catch {
+      /* private mode: the pick lasts until reload */
+    }
+  }
+
+  private _loadPick(): void {
+    this._pick = null;
+    if (!this._config.person_filter) return;
+    try {
+      const v = JSON.parse(localStorage.getItem(this._pickKey) ?? "null");
+      if (Array.isArray(v))
+        this._pick = v.filter((i) => Number.isInteger(i) && i >= 0 && i < this._persons.length);
+    } catch {
+      /* nothing kept */
+    }
+  }
+
+  private _filterBar() {
+    const list = this._pickList();
+    return html`<div class="pfilter" role="group" aria-label=${this._t("filter_people")}>
+      <button
+        class="pfall ${list.length ? "" : "on"}"
+        aria-pressed=${list.length ? "false" : "true"}
+        @click=${() => this._pickPerson()}
+      >
+        ${this._t("filter_all")}
+      </button>
+      ${this._persons.map((p, i) => {
+        const on = list.includes(i);
+        return html`<button
+          class="pfchip ${on ? "on" : ""}"
+          aria-pressed=${on ? "true" : "false"}
+          title=${this._personName(p, i)}
+          @click=${() => this._pickPerson(i)}
+        >
+          ${this._avatar(p, i)}<span class="pfname">${this._personName(p, i)}</span>
+        </button>`;
+      })}
+    </div>`;
   }
 
   private _togglePerson(idx: number): void {
@@ -2704,6 +2841,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
               ? html`<div
                   class="switch"
                   role="tablist"
+                  @scroll=${(e: Event) => this._fadeTabs(e.currentTarget as HTMLElement)}
                   @keydown=${(k: KeyboardEvent) =>
                     this._onTabKey(k, this._enabledViews, this._view, (v) => (this._view = v))}
                 >
@@ -2725,8 +2863,13 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
         </div>
         ${this._searchOpen ? this._searchBar() : nothing}
         ${this._quickOpen && this._quickOn ? this._quickBar() : nothing}
+        ${this._config.person_filter && !this._simple ? this._filterBar() : nothing}
         ${
-          this._config.show_focus && this._view !== "now" && !this._search
+          this._config.show_focus &&
+          this._view !== "now" &&
+          !this._search &&
+          // phones: the columns already say who is where, keep the plan in view
+          !(this._narrow && ["day", "week", "timeline"].includes(this._view))
             ? this._renderFocus()
             : nothing
         }
@@ -3133,9 +3276,9 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
    * today, later and without a date. Check off (with undo) and add right here.
    */
   private _renderTasks() {
-    const cols = this._persons
-      .map((p, i) => [p, i] as const)
-      .filter(([, i]) => !this._isOff(i) && this._personLists(i).length > 0);
+    const cols = this._cols((p, i) => [p, i] as const).filter(
+      ([, i]) => !this._isOff(i) && this._personLists(i).length > 0,
+    );
     if (cols.length === 0) {
       return html`<div class="tasksview empty">${this._t("tasks_none")}</div>`;
     }
@@ -3285,7 +3428,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
   private _renderFocus() {
     return html`
       <div class="focus">
-        ${this._persons.map((p, i) => {
+        ${this._cols((p, i) => {
           if (this._isOff(i)) return nothing;
           const { current, next } = this._focusFor(i);
           const c = personColor(p, i, this._palette);
@@ -3365,7 +3508,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
         ${this._messageBanner()} ${this._familyBand(now)} ${this._countdownBand()}
         ${this._pinboard()}
         <ul class="nowlist">
-          ${this._persons.map((p, i) => {
+          ${this._cols((p, i) => {
             if (this._isOff(i)) return nothing;
             const { current, next } = this._focusFor(i);
             const c = personColor(p, i, this._palette);
@@ -3542,7 +3685,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
       <div class="board">
         <div class="header-row">
           <div class="axis-spacer"></div>
-          ${this._persons.map((p, i) => {
+          ${this._cols((p, i) => {
             const stateObj = p.person ? this.hass.states[p.person] : undefined;
             const off = this._isOff(i);
             return html`
@@ -3582,7 +3725,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
             ? html`
                 <div class="allday-row">
                   <div class="axis-spacer allday-label">${this._t("all_day")}</div>
-                  ${this._persons.map(
+                  ${this._cols(
                     (p, i) => html`
                       <div class="allday-cell ${this._isOff(i) ? "off" : ""}">
                         ${this._tasksFor(i, dayDate).map((t) => this._taskChip(t))}
@@ -3625,7 +3768,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
                 </div>`,
             )}
           </div>
-          ${this._persons.map((p, i) => {
+          ${this._cols((p, i) => {
             const canCreate = this._personCanCreate(p);
             const layout = this._dayLayout(day, i);
             return html`
@@ -3865,7 +4008,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
               )}
             </div>
           </div>
-          ${this._persons.map((p, i) => {
+          ${this._cols((p, i) => {
             const off = this._isOff(i);
             const evs = off ? [] : this._events.filter((e) => e.day === day && e.personIdx === i);
             const laid = layoutDayColumns(evs);
@@ -4020,13 +4163,11 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
       month: "numeric",
     });
     // optionally hide persons without any events in the shown week
-    const people = this._persons
-      .map((p, i) => ({ p, i }))
-      .filter(
-        ({ i }) =>
-          this._config.hide_empty_persons !== true || this._events.some((e) => e.personIdx === i),
-      );
-    const shown = people.length > 0 ? people : this._persons.map((p, i) => ({ p, i }));
+    const people = this._cols((p, i) => ({ p, i })).filter(
+      ({ i }) =>
+        this._config.hide_empty_persons !== true || this._events.some((e) => e.personIdx === i),
+    );
+    const shown = people.length > 0 ? people : this._cols((p, i) => ({ p, i }));
     const dayCol = this._familyCals().length ? 118 : 70;
     const cols = `${dayCol}px repeat(${shown.length}, minmax(110px, 1fr))`;
     return html`
@@ -5301,6 +5442,14 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
     if (!ent || !this.hass.states[ent]) return nothing;
     const notes = (this._tasks[ent] ?? []).filter((t) => t.status === "needs_action");
     const colors = ["#FEF08A", "#BBF7D0", "#BFDBFE", "#FBCFE8", "#FED7AA"];
+    // phones: the notes fold into one button, so the plan stays on the first screen
+    if (this._narrow && !this._pinsOpen && this._pinDraft === undefined) {
+      return html`<div class="pinboard folded">
+        <button class="pinfold" aria-expanded="false" @click=${() => (this._pinsOpen = true)}>
+          📌 ${this._t("pins_n").replace("{n}", String(notes.length))}
+        </button>
+      </div>`;
+    }
     return html`<div class="pinboard">
       <div class="pinlist" role="list" aria-label=${this._t("pinboard")}>
         ${notes.map(
@@ -5339,6 +5488,18 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
               />
               <button type="submit" class="pinsave">${this._t("save")}</button>
             </form>`
+      }
+      ${
+        this._narrow
+          ? html`<button
+              class="pinfold"
+              aria-expanded="true"
+              aria-label=${this._t("pinboard")}
+              @click=${() => (this._pinsOpen = false)}
+            >
+              ▴
+            </button>`
+          : nothing
       }
     </div>`;
   }
@@ -7113,6 +7274,22 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
     .switch::-webkit-scrollbar {
       display: none;
     }
+    /* more tabs to the side: a soft edge says "swipe" */
+    .switch.fade-r {
+      mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+    }
+    .switch.fade-l {
+      mask-image: linear-gradient(to left, #000 calc(100% - 28px), transparent);
+    }
+    .switch.fade-l.fade-r {
+      mask-image: linear-gradient(
+        to right,
+        transparent,
+        #000 28px,
+        #000 calc(100% - 28px),
+        transparent
+      );
+    }
     .switch button {
       flex: none;
     }
@@ -7910,6 +8087,104 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
       .tabs button {
         padding: 8px 14px;
       }
+      /* fingers: small boxes keep their look but take a bigger touch area */
+      .taskbox.check,
+      .pindone,
+      .weeknav .nav,
+      .pfchip,
+      .pinfold {
+        position: relative;
+      }
+      .taskbox.check::after,
+      .pindone::after,
+      .weeknav .nav::after {
+        content: "";
+        position: absolute;
+        inset: -10px;
+      }
+      .weeknav .nav {
+        min-width: 36px;
+        min-height: 36px;
+      }
+      .pindone {
+        width: 30px;
+        height: 30px;
+      }
+      .listitem {
+        min-height: 40px;
+      }
+    }
+    /* person filter: who this device shows */
+    .pfilter {
+      display: flex;
+      gap: 6px;
+      padding: 6px 16px 2px;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .pfilter::-webkit-scrollbar {
+      display: none;
+    }
+    .pfall,
+    .pfchip {
+      position: relative;
+      flex: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-height: 36px;
+      padding: 3px 12px 3px 4px;
+      border-radius: 999px;
+      border: 1.5px solid var(--divider-color);
+      background: transparent;
+      color: var(--primary-text-color);
+      font: inherit;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    .pfall {
+      padding: 3px 14px;
+    }
+    .pfchip .avatar {
+      width: 28px;
+      height: 28px;
+      font-size: 11px;
+    }
+    .pfall.on,
+    .pfchip.on {
+      border-color: var(--fb-accent, var(--primary-color));
+      background: color-mix(in srgb, var(--fb-accent, var(--primary-color)) 14%, transparent);
+      font-weight: 600;
+    }
+    /* phones: avatars alone, so everyone fits in one row */
+    @media (max-width: 600px) {
+      .pfchip {
+        padding: 3px;
+      }
+      /* the name stays for screen readers, only the eye skips it */
+      .pfchip .pfname {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+    }
+    .pinboard.folded {
+      padding-top: 4px;
+      padding-bottom: 4px;
+    }
+    .pinfold {
+      border: 1.5px solid var(--divider-color);
+      background: transparent;
+      color: var(--primary-text-color);
+      border-radius: 999px;
+      min-height: 36px;
+      padding: 4px 14px;
+      font: inherit;
+      font-size: 13px;
+      cursor: pointer;
     }
     /* phones: tighter columns, smaller chrome, everything still scrollable */
     @media (max-width: 600px) {

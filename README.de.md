@@ -15,7 +15,7 @@
 </tr>
 <tr>
 <td valign="top"><b>Agenda</b> – eine Liste fürs Handy, die bei heute aufgeht<br><img src="docs/preview-agenda.png" alt="Family Board Card – Agenda"></td>
-<td valign="top"><b>Auf dem Handy</b> – die Tagesansicht auf kleinem Bildschirm<br><img src="docs/preview-phone.png" alt="Family Board Card – Auf dem Handy"></td>
+<td valign="top"><b>Auf dem Handy</b> – die eigene Spalte zuerst, die Pinnwand eingeklappt, Avatare zum Auswählen<br><img src="docs/preview-phone.png" alt="Family Board Card – Auf dem Handy"></td>
 </tr>
 <tr>
 <td valign="top"><b>Dunkles Design</b> – folgt deinem Home-Assistant-Theme<br><img src="docs/preview-dark.png" alt="Family Board Card – Dunkles Design"></td>
@@ -86,6 +86,9 @@ Ein Familienkalender bzw. „Wer ist wann wo"-Board für [Home Assistant](https:
   - **Nachrichten ans Handy** – bekommt eine Person ihr Handy (`notify`, oder `auto`, dann über die Person gefunden), erscheint ein 📣-Knopf: „🍽️ Essen ist fertig“, „📞 Ruf bitte an“ oder eigene `ping_topics`. „Wann kommst du?“ kommt mit Antwort-Knöpfen und Textfeld.
   - **Nicht stören** – `dnd_entity` pro Person nimmt den „Nicht stören“-Sensor (Android) oder Fokus-Sensor (iOS) der Home-Assistant-App: 🔕 erscheint im Board, das 📣-Menü weist darauf hin, und Nachrichten kommen still an. Ein Thema mit `!` vorne (z. B. `"! 🆘 Bitte sofort anrufen"`) geht als kritische Benachrichtigung raus und klingelt trotzdem. **Das ersetzt keinen Notruf** – Benachrichtigungen können zu spät oder gar nicht ankommen.
   - **Haptik** – in der Home-Assistant-App vibriert es kurz beim Abhaken, Speichern und Senden.
+  - **Fürs Handy gemacht** – auf dem Handy bleibt der Plan im Blick: Die Pinnwand klappt zu einem Knopf „📌 3 Notizen“ zusammen, die Statuszeile macht in Tag, Woche und Zeitstrahl Platz (die Spalten sagen dasselbe), die Reiter laufen am Rand weich aus, wo es weitergeht, und holen den gewählten ins Bild, und Kästchen und Pfeile haben eine fingergroße Tippfläche.
+  - **Auswählen, wessen Pläne zu sehen sind** – `person_filter: true` setzt die Avatare über das Board: Antippen zeigt nur diese Person, ein zweiter Tipp nimmt eine dazu, „Alle“ holt alle zurück. Jedes Handy merkt sich seine Wahl.
+  - **Meine Pläne zuerst** – `show_me: first` stellt die Spalte dessen nach vorne, der in Home Assistant angemeldet ist, `show_me: only` zeigt sie allein (mit `person_filter` kann man trotzdem andere dazunehmen). Die Karte findet die Person über den Home-Assistant-Benutzer, der mit ihr verknüpft ist; ein Wandtablet mit eigenem Benutzer zeigt weiter alle.
   - **Akku der Kinderhandys** – den Akku-Sensor der Home-Assistant-App bei `badges` eintragen (z. B. `sensor.mias_handy_battery_level`), dann steht er als Chip unter der Person.
   - **Wand-Nachrichten** – `message_entity: input_text.…` zeigt „Ben: Bin um 18:30 da, Stau“ groß an der Wand, auch auf dem Bildschirmschoner. Antworten vom Handy landen dort über die mitgelieferte Automations-Vorlage; jeder kann auch direkt aus der App in den Helfer schreiben.
   - **Wo alle wirklich waren** – `show_presence: true` ergänzt „seit 17:10“ im Status, und der Zeitstrahl zeigt unter dem Plan, wo jemand heute wirklich war: zuhause, unterwegs, Schule, Büro.
@@ -196,6 +199,8 @@ persons:
 | `message_entity` | Entität | – | `input_text.*`, dessen Text („Name: Text“) groß an der Wand erscheint; siehe „Handy und Wandtablet“ unten |
 | `message_hours` | Zahl | `3` | Wie lange eine Wand-Nachricht sichtbar bleibt |
 | `show_presence` | boolean | `false` | „seit 17:10“ im Status und die Orte von heute als Streifen im Zeitstrahl |
+| `person_filter` | boolean | `false` | Avatare über dem Board wählen, wessen Pläne zu sehen sind; jedes Gerät merkt sich die Wahl |
+| `show_me` | `first` \| `only` | – | die Person des angemeldeten Home-Assistant-Benutzers steht vorne oder allein |
 | `ping_topics` | Liste | Essen, Anrufen, Einkaufen, Wann kommst du? | Themen des 📣-Knopfs; ein `?` vorne bittet um Antwort, ein `!` vorne schickt eine kritische Benachrichtigung (kein Notruf-Ersatz) |
 | `ride_push` | Zahl | `0` | Minuten vor einer Fahrt, in denen der Fahrer eine Nachricht bekommt (braucht `driver` und `notify`) |
 | `gap_min`       | number  | `60`    | Ab wie vielen Minuten eine Lücke zwischen zwei Terminen einer Person gemeldet wird (0 = aus) |

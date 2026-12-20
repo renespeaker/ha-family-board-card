@@ -1010,6 +1010,85 @@ for (const [dark, width] of [
   await page.close();
 }
 
+/* --- phones: tab bar, compact head, person filter, touch targets ------- */
+for (const [lang, locale] of [
+  ["de", "de-DE"],
+  ["en", "en-US"],
+]) {
+  const page = await browser.newPage({
+    viewport: { width: 390, height: 800 },
+    hasTouch: true,
+    locale,
+  });
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(String(e)));
+  const at = new Date();
+  at.setHours(10, 20, 0, 0);
+  await page.clock.install({ time: at });
+  await page.goto(
+    `http://127.0.0.1:${PORT}/tools/preview/index.html?view=day&lang=${lang}&tasks=1&writable=1&phone=1&pf=1&me=first&user=u-mia`,
+  );
+  await page.waitForTimeout(1500);
+  const r = await page.evaluate(() => {
+    const root = document.querySelector("family-board-card").shadowRoot;
+    const sw = root.querySelector(".switch");
+    const board = root.querySelector(".board").getBoundingClientRect();
+    const small = [...root.querySelectorAll(".pfchip, .pfall, .pinfold, .weeknav .nav")]
+      .map((b) => b.getBoundingClientRect())
+      .filter((b) => b.height < 36);
+    return {
+      fade: sw.classList.contains("fade-r"),
+      focus: !!root.querySelector(".focus"),
+      folded: !!root.querySelector(".pinfold"),
+      boardTop: Math.round(board.top),
+      first: root.querySelector(".pname")?.textContent.trim(),
+      small: small.length,
+    };
+  });
+  check(
+    `Handy: Reiter laufen sichtbar weiter, Kopf kompakt (${lang})`,
+    r.fade && !r.focus && r.folded && r.boardTop < 560,
+    JSON.stringify(r),
+  );
+  check(`Handy: eigene Spalte zuerst (${lang})`, r.first === "Mia", r.first);
+  check(`Handy: Tippflächen mindestens 36px (${lang})`, r.small === 0, `${r.small} zu klein`);
+  // the last tab is chosen: it has to come into view
+  const tab = await page.evaluate(async () => {
+    const root = document.querySelector("family-board-card").shadowRoot;
+    const sw = root.querySelector(".switch");
+    const last = [...sw.querySelectorAll("button")].pop();
+    last.click();
+    await new Promise((ok) => setTimeout(ok, 200));
+    const on = sw.querySelector("button.on").getBoundingClientRect();
+    const box = sw.getBoundingClientRect();
+    return { left: on.left >= box.left - 1, right: on.right <= box.right + 1 };
+  });
+  check(
+    `Handy: gewählter Reiter rückt ins Bild (${lang})`,
+    tab.left && tab.right,
+    JSON.stringify(tab),
+  );
+  // pick one person: only that column is left
+  const solo = await page.evaluate(async () => {
+    const root = document.querySelector("family-board-card").shadowRoot;
+    [...root.querySelectorAll(".switch button")][1].click();
+    await new Promise((ok) => setTimeout(ok, 100));
+    root.querySelector(".pfchip[title=Ben]").click();
+    await new Promise((ok) => setTimeout(ok, 200));
+    return [...root.querySelectorAll(".pname")].map((n) => n.textContent.trim());
+  });
+  check(`Handy: Personen-Auswahl zeigt nur Ben (${lang})`, solo.join() === "Ben", solo.join());
+  const found = await axe(page, null, { rules: { "color-contrast": { enabled: false } } });
+  check(`axe: Handy-Kopf ohne Fehler (${lang})`, found.length === 0, found.join(", "));
+  const bleed = await page.evaluate(() => {
+    const el = document.querySelector("family-board-card");
+    return el.scrollWidth - el.clientWidth;
+  });
+  check(`Handy: nichts läuft bei 390px seitlich aus (${lang})`, bleed <= 0, `${bleed}px`);
+  check(`keine Konsolenfehler (Handy, ${lang})`, errors.length === 0, errors.join(" | "));
+  await page.close();
+}
+
 await browser.close();
 server.close();
 console.log(

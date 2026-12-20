@@ -3652,3 +3652,130 @@ describe("look: style, palette and colours", () => {
     expect(el.style.getPropertyValue("--card-background-color")).toBe("");
   });
 });
+
+describe("phones: pick people, own plans first, a compact head", () => {
+  const persons = [
+    { name: "Anna", person: "person.anna", calendar: "calendar.anna" },
+    { name: "Ben", person: "person.ben", calendar: "calendar.ben" },
+    { name: "Mia", person: "person.mia", calendar: "calendar.mia" },
+  ];
+  const cfg: Partial<FamilyBoardConfig> = {
+    view: "day",
+    views: ["day", "week", "agenda"],
+    start_hour: 7,
+    end_hour: 20,
+    persons,
+  };
+  const people = {
+    "person.anna": { state: "home", attributes: { friendly_name: "Anna", user_id: "u-anna" } },
+    "person.ben": { state: "home", attributes: { friendly_name: "Ben", user_id: "u-ben" } },
+    "person.mia": { state: "home", attributes: { friendly_name: "Mia", user_id: "u-mia" } },
+  };
+  const opts = {
+    stateObjs: people,
+    calendars: {
+      "calendar.anna": [ev("Arzt", "09:00", "10:00")],
+      "calendar.ben": [ev("Büro", "09:00", "17:00")],
+      "calendar.mia": [ev("Schule", "08:00", "13:00")],
+    },
+  };
+  const asUser = async (m: Awaited<ReturnType<typeof mount>>, id: string) => {
+    const el = m.el as unknown as {
+      hass: Record<string, unknown>;
+      updateComplete: Promise<unknown>;
+    };
+    el.hass = { ...el.hass, user: { id, is_admin: false } };
+    await vi.advanceTimersByTimeAsync(0);
+    await el.updateComplete;
+  };
+  const click = async (m: Awaited<ReturnType<typeof mount>>, sel: string, text: string) => {
+    const b = m.all(sel).find((n) => (n.textContent ?? "").includes(text)) as HTMLElement;
+    b.click();
+    await (m.el as unknown as { updateComplete: Promise<unknown> }).updateComplete;
+  };
+
+  it("shows no filter bar unless asked for", async () => {
+    const m = await mount(cfg, opts);
+    expect(m.root.querySelector(".pfilter")).toBeNull();
+    expect(m.texts(".pname")).toEqual(["Anna", "Ben", "Mia"]);
+  });
+
+  it("picks one person, adds a second, and 'All' brings everyone back", async () => {
+    const m = await mount({ ...cfg, person_filter: true }, opts);
+    expect(m.texts(".pfilter button")[0]).toBe("Alle");
+    await click(m, ".pfchip", "Mia");
+    expect(m.texts(".pname")).toEqual(["Mia"]);
+    expect(m.text()).not.toContain("Büro");
+    await click(m, ".pfchip", "Ben");
+    expect(m.texts(".pname")).toEqual(["Ben", "Mia"]);
+    await click(m, ".pfall", "Alle");
+    expect(m.texts(".pname")).toEqual(["Anna", "Ben", "Mia"]);
+  });
+
+  it("keeps the pick on this device and applies it to the agenda too", async () => {
+    const a = await mount({ ...cfg, person_filter: true }, opts);
+    await click(a, ".pfchip", "Ben");
+    a.el.remove();
+    const b = await mount({ ...cfg, view: "agenda", person_filter: true }, opts);
+    expect(b.text()).toContain("Büro");
+    expect(b.text()).not.toContain("Schule");
+    expect(b.all(".pfchip.on").length).toBe(1);
+  });
+
+  it("puts the logged-in user's own column first", async () => {
+    const m = await mount({ ...cfg, show_me: "first" }, opts);
+    await asUser(m, "u-mia");
+    expect(m.texts(".pname")).toEqual(["Mia", "Anna", "Ben"]);
+  });
+
+  it("shows only one's own column, but everyone on a tablet with its own user", async () => {
+    const m = await mount({ ...cfg, show_me: "only", person_filter: true }, opts);
+    await asUser(m, "u-ben");
+    expect(m.texts(".pname")).toEqual(["Ben"]);
+    // the filter bar can still bring everyone back
+    await click(m, ".pfall", "Alle");
+    expect(m.texts(".pname")).toEqual(["Ben", "Anna", "Mia"]);
+    const t = await mount({ ...cfg, show_me: "only" }, opts);
+    await asUser(t, "u-kiosk");
+    expect(t.texts(".pname")).toEqual(["Anna", "Ben", "Mia"]);
+  });
+
+  it("on a phone folds the pin board into one button and leaves the status row out", async () => {
+    const mm = window.matchMedia;
+    window.matchMedia = ((q: string) => ({ matches: q.includes("max-width: 600px") })) as never;
+    try {
+      const m = await mount(
+        { ...cfg, show_focus: true, pinboard: "todo.pin" },
+        {
+          ...opts,
+          todos: {
+            "todo.pin": [
+              { uid: "a", summary: "Oma ruft an", status: "needs_action" },
+              { uid: "b", summary: "Schlüssel beim Nachbarn", status: "needs_action" },
+            ],
+          },
+        },
+      );
+      expect(m.root.querySelector(".focus")).toBeNull();
+      expect(m.texts(".pinfold")).toEqual(["📌 2 Notizen"]);
+      expect(m.text()).not.toContain("Oma ruft an");
+      await click(m, ".pinfold", "Notizen");
+      expect(m.text()).toContain("Oma ruft an");
+    } finally {
+      window.matchMedia = mm;
+    }
+  });
+
+  it("keeps the full head on a wide screen", async () => {
+    const m = await mount(
+      { ...cfg, show_focus: true, pinboard: "todo.pin" },
+      {
+        ...opts,
+        todos: { "todo.pin": [{ uid: "a", summary: "Oma ruft an", status: "needs_action" }] },
+      },
+    );
+    expect(m.root.querySelector(".focus")).not.toBeNull();
+    expect(m.root.querySelector(".pinfold")).toBeNull();
+    expect(m.text()).toContain("Oma ruft an");
+  });
+});

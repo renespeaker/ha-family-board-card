@@ -71,7 +71,7 @@ be mentioned as a hint. `src/shared/person-palette.ts` is mirrored in both repos
   `event_qr`, `background_image`, haptics, morning blueprint, guides in
   `docs/guide-*.md`. Not yet tried against real services: Mealie, critical
   alerts on phones, photo upload, morning blueprint. Preview harness:
-  `?tasks=1&writable=1` (`&simple=1`, `&bg=1`).
+  `?tasks=1&writable=1` (`&simple=1`, `&bg=1`); phone: `&phone=1&pf=1&me=first&user=u-mia`.
 - PR #57 (TypeScript 7): on hold until `@rollup/plugin-typescript` supports TS 7
   (12.3.0 and 12.4.0 do not: the build fails with "reading 'ES2015'", tested
   Dec 2026 with TS 7.1.2). Check `npm view @rollup/plugin-typescript version`.
@@ -79,9 +79,10 @@ be mentioned as a hint. `src/shared/person-palette.ts` is mirrored in both repos
 ## Backlog (on hold – the maintainer wants to think it through first)
 Do not start these without asking. Released and built in Dec 2026 (branch
 `claude/board-tasks`): background image, do-not-disturb, QR code, SOS topic,
-haptics, battery recipe, Mealie ingredients. Still open: phone layout tweaks
-inside the app, merging amounts / servings for the meal planner, a weekly
-"next week's ingredients" blueprint, recipes without Mealie.
+haptics, battery recipe, Mealie ingredients, phone layout (compact head,
+tab fade, touch areas, `person_filter`, `show_me`). Still open: merging
+amounts / servings for the meal planner, a weekly "next week's ingredients"
+blueprint, recipes without Mealie.
 - **Styles / themes – done in v0.36.0:** `style` (classic, planner, blueprint,
   aurora, concrete, night, contrast) as complete designs drawn in CSS/SVG,
   `palette`, `accent_color`, `now_color`, `background_color`; editor tiles.

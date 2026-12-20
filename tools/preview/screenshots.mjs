@@ -49,7 +49,7 @@ const SHOTS = [
   ["month", "view=month", 1400, 900],
   ["timeline", "view=timeline", 1400, 700],
   ["agenda", "view=agenda", 560, 900],
-  ["phone", "view=day", 400, 820],
+  ["phone", "view=day&phone=1&pf=1&me=first&user=u-mia&tasks=1", 400, 820],
   ["dark", "view=now&dark=1", 1100, 520],
   ["night", "view=day&night=1", 1100, 520, "2026-10-07T23:10:00+02:00"],
   ["rides", "view=day&alerts=1&rides=1", 1400, 900, "2026-10-07T14:20:00+02:00"],
