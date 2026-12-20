@@ -252,6 +252,15 @@ const EN: Dict = {
   h_message_entity:
     "“Name: text” in this helper shows big on the wall; the automation template writes phone replies here",
   l_message_hours: "Show a message for (hours)",
+  l_person_filter: "Pick whose plans are shown",
+  h_person_filter:
+    "Avatars above the board: tap one to see only that person, “All” brings everyone back. Each phone keeps its own pick.",
+  l_show_me: "My own plans first",
+  h_show_me:
+    "The person of the Home Assistant user looking at the card comes first, or alone. A wall tablet with its own user still shows everyone.",
+  o_me_off: "Off",
+  o_me_first: "Me first",
+  o_me_only: "Only me",
   l_show_presence: "Show where everyone really was",
   h_show_presence: "“since 17:10” in the status, and today's places as a strip in the timeline",
   l_ping_topics: "Message topics",
@@ -530,6 +539,15 @@ const DE: Dict = {
   h_message_entity:
     "„Name: Text“ in diesem Helfer erscheint groß an der Wand; die Automations-Vorlage schreibt Antworten vom Handy hierher",
   l_message_hours: "Nachricht anzeigen für (Stunden)",
+  l_person_filter: "Auswählen, wessen Pläne zu sehen sind",
+  h_person_filter:
+    "Avatare über dem Board: Antippen zeigt nur diese Person, „Alle“ holt alle zurück. Jedes Handy merkt sich seine Wahl.",
+  l_show_me: "Meine Pläne zuerst",
+  h_show_me:
+    "Die Person des angemeldeten Home-Assistant-Benutzers steht vorne oder allein. Ein Wandtablet mit eigenem Benutzer zeigt weiter alle.",
+  o_me_off: "Aus",
+  o_me_first: "Ich zuerst",
+  o_me_only: "Nur ich",
   l_show_presence: "Zeigen, wo alle wirklich waren",
   h_show_presence: "„seit 17:10“ im Status und die Orte von heute als Streifen im Zeitstrahl",
   l_ping_topics: "Nachrichten-Themen",
@@ -819,6 +837,15 @@ const NL: Dict = {
   h_message_entity:
     "“Naam: tekst” in deze helper verschijnt groot op de wand; de automatiseringssjabloon schrijft antwoorden van de telefoon hierheen",
   l_message_hours: "Bericht tonen gedurende (uur)",
+  l_person_filter: "Kiezen wiens plannen te zien zijn",
+  h_person_filter:
+    "Avatars boven het bord: tik er een aan om alleen die persoon te zien, “Iedereen” haalt iedereen terug. Elke telefoon onthoudt zijn keuze.",
+  l_show_me: "Mijn eigen plannen eerst",
+  h_show_me:
+    "De persoon van de ingelogde Home Assistant-gebruiker staat vooraan of alleen. Een wandtablet met een eigen gebruiker toont nog steeds iedereen.",
+  o_me_off: "Uit",
+  o_me_first: "Ik eerst",
+  o_me_only: "Alleen ik",
   l_show_presence: "Tonen waar iedereen echt was",
   h_show_presence:
     "“sinds 17:10” in de status en de plaatsen van vandaag als strook in de tijdlijn",
@@ -1116,6 +1143,15 @@ const FR: Dict = {
   h_message_entity:
     "« Nom : texte » dans cet assistant s'affiche en grand au mur ; le modèle d'automatisation y écrit les réponses du téléphone",
   l_message_hours: "Afficher un message pendant (heures)",
+  l_person_filter: "Choisir quels plannings afficher",
+  h_person_filter:
+    "Avatars au-dessus du tableau : touchez-en un pour ne voir que cette personne, « Tous » ramène tout le monde. Chaque téléphone garde son choix.",
+  l_show_me: "Mes plannings d'abord",
+  h_show_me:
+    "La personne de l'utilisateur Home Assistant connecté passe en premier, ou seule. Une tablette murale avec son propre utilisateur montre toujours tout le monde.",
+  o_me_off: "Désactivé",
+  o_me_first: "Moi d'abord",
+  o_me_only: "Seulement moi",
   l_show_presence: "Montrer où chacun était vraiment",
   h_show_presence:
     "« depuis 17:10 » dans le statut, et les lieux du jour en bande dans la chronologie",
@@ -1408,6 +1444,15 @@ const ES: Dict = {
   h_message_entity:
     "«Nombre: texto» en este ayudante se muestra en grande en la pared; la plantilla de automatización escribe aquí las respuestas del teléfono",
   l_message_hours: "Mostrar un mensaje durante (horas)",
+  l_person_filter: "Elegir qué planes se ven",
+  h_person_filter:
+    "Avatares sobre el tablero: toca uno para ver solo a esa persona, «Todos» trae a todos de vuelta. Cada teléfono recuerda su elección.",
+  l_show_me: "Mis planes primero",
+  h_show_me:
+    "La persona del usuario de Home Assistant conectado va primero, o sola. Una tableta de pared con su propio usuario sigue mostrando a todos.",
+  o_me_off: "Desactivado",
+  o_me_first: "Yo primero",
+  o_me_only: "Solo yo",
   l_show_presence: "Mostrar dónde estuvo realmente cada uno",
   h_show_presence:
     "«desde 17:10» en el estado, y los lugares de hoy como franja en la línea de tiempo",

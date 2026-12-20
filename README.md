@@ -15,7 +15,7 @@
 </tr>
 <tr>
 <td valign="top"><b>Agenda</b> – a list for the phone that opens on today<br><img src="docs/preview-agenda-en.png" alt="Family Board Card – Agenda"></td>
-<td valign="top"><b>On the phone</b> – the day view on a small screen<br><img src="docs/preview-phone-en.png" alt="Family Board Card – On the phone"></td>
+<td valign="top"><b>On the phone</b> – your own column first, the pin board folded, avatars to pick who is shown<br><img src="docs/preview-phone-en.png" alt="Family Board Card – On the phone"></td>
 </tr>
 <tr>
 <td valign="top"><b>Dark mode</b> – follows your Home Assistant theme<br><img src="docs/preview-dark-en.png" alt="Family Board Card – Dark mode"></td>
@@ -86,6 +86,9 @@ A family calendar — a “who is where, when” board — for [Home Assistant](
   - **Messages to a phone** – give a person their phone (`notify`, or `auto` to find it through the person) and a 📣 button appears: “🍽️ Dinner's ready”, “📞 Please call” or your own `ping_topics`. “When are you home?” comes with answer buttons and a text field.
   - **Do not disturb** – `dnd_entity` per person takes the do-not-disturb sensor (Android) or focus sensor (iOS) of the companion app: 🔕 shows on the board, the 📣 menu says so and messages arrive quietly. A topic with a leading `!` (e.g. `"! 🆘 Please call right now"`) is sent as a critical alert that rings anyway. **This is no replacement for an emergency call** – notifications can be late or lost.
   - **Haptics** – in the Home Assistant app, checking off, saving and sending give a short vibration.
+  - **Made for the phone** – on a phone screen the board keeps the plan in view: the pin board folds into one “📌 3 notes” button, the status row makes room in the day, week and timeline views (the columns say the same), the view tabs fade at the edge where more wait and bring the chosen one into sight, and check boxes and arrows take a finger-sized touch area.
+  - **Pick whose plans are shown** – `person_filter: true` puts the avatars above the board: a tap shows only that person, a second tap adds one more, “All” brings everyone back. Each phone keeps its own pick.
+  - **My own plans first** – `show_me: first` puts the column of whoever is logged in to Home Assistant first, `show_me: only` shows it alone (everyone can still pick others with `person_filter`). The card finds the person by the Home Assistant user linked to it; a wall tablet with its own user keeps showing everyone.
   - **Kids' phone battery** – add the companion app's battery sensor to `badges` (e.g. `sensor.mias_phone_battery_level`) and it shows as a chip under the person.
   - **Wall messages** – `message_entity: input_text.…` shows “Ben: home at 6:30, traffic” big on the wall, also on the screensaver. Answers from the phone land there through the included automation template; anyone can also write into the helper from the app.
   - **Where everyone really was** – `show_presence: true` adds “since 17:10” to the status, and the timeline draws today's real places under the plan: home, away, school, office.
@@ -196,6 +199,8 @@ persons:
 | `message_entity` | entity | – | `input_text.*` whose text (“Name: text”) shows big on the wall; see “Phone and wall tablet” below |
 | `message_hours` | number | `3` | How long a wall message stays visible |
 | `show_presence` | boolean | `false` | “since 17:10” in the status, and today's real places as a strip in the timeline |
+| `person_filter` | boolean | `false` | avatars above the board pick whose plans are shown; each device keeps its pick |
+| `show_me` | `first` \| `only` | – | the logged-in Home Assistant user's own person comes first, or alone |
 | `ping_topics` | list | dinner, call, groceries, when home? | Topics of the 📣 button; a leading `?` asks for an answer, a leading `!` sends a critical alert (no emergency-call replacement) |
 | `ride_push` | number | `0` | Minutes before a ride to send the driver a push (needs `driver` and `notify`) |
 | `gap_min` | number | `60` | How many minutes a gap between two of a person's events must reach to be flagged (0 = off) |

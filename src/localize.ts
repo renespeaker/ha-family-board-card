@@ -141,6 +141,9 @@ const EN: Dict = {
   message_hide: "Hide message",
   pinboard: "Pin board",
   pin_add: "Note",
+  filter_all: "All",
+  filter_people: "Show people",
+  pins_n: "{n} notes",
   pin_done: "Done",
 };
 
@@ -281,6 +284,9 @@ const DE: Dict = {
   message_hide: "Nachricht ausblenden",
   pinboard: "Pinnwand",
   pin_add: "Notiz",
+  filter_all: "Alle",
+  filter_people: "Personen zeigen",
+  pins_n: "{n} Notizen",
   pin_done: "Erledigt",
 };
 
@@ -420,6 +426,9 @@ const NL: Dict = {
   message_hide: "Bericht verbergen",
   pinboard: "Prikbord",
   pin_add: "Notitie",
+  filter_all: "Iedereen",
+  filter_people: "Personen tonen",
+  pins_n: "{n} notities",
   pin_done: "Klaar",
 };
 
@@ -559,6 +568,9 @@ const FR: Dict = {
   message_hide: "Masquer le message",
   pinboard: "Tableau d'affichage",
   pin_add: "Note",
+  filter_all: "Tous",
+  filter_people: "Afficher les personnes",
+  pins_n: "{n} notes",
   pin_done: "Fait",
 };
 
@@ -697,6 +709,9 @@ const ES: Dict = {
   message_hide: "Ocultar mensaje",
   pinboard: "Tablón",
   pin_add: "Nota",
+  filter_all: "Todos",
+  filter_people: "Mostrar personas",
+  pins_n: "{n} notas",
   pin_done: "Hecho",
 };
 

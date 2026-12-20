@@ -144,6 +144,7 @@ export class FamilyBoardCardEditor extends LitElement implements LovelaceCardEdi
     const data: Record<string, unknown> = {
       ...this._config,
       time_grid: String(this._config.time_grid ?? 30),
+      show_me: this._config.show_me ?? "off",
     };
     // switches that are on unless turned off must also look on in the editor
     for (const k of DEFAULT_ON) data[k] = (this._config as Record<string, unknown>)[k] !== false;
@@ -438,6 +439,20 @@ export class FamilyBoardCardEditor extends LitElement implements LovelaceCardEdi
             ]
           : []),
         { name: "show_presence", selector: { boolean: {} } },
+        { name: "person_filter", selector: { boolean: {} } },
+        {
+          name: "show_me",
+          selector: {
+            select: {
+              mode: "dropdown",
+              options: [
+                { value: "off", label: this._t("o_me_off") },
+                { value: "first", label: this._t("o_me_first") },
+                { value: "only", label: this._t("o_me_only") },
+              ],
+            },
+          },
+        },
         { name: "ping_topics", selector: { text: { multiple: true } } },
         {
           name: "ride_push",
@@ -457,6 +472,8 @@ export class FamilyBoardCardEditor extends LitElement implements LovelaceCardEdi
     ev.stopPropagation();
     const next = { ...ev.detail.value };
     if (typeof next.time_grid === "string") next.time_grid = Number(next.time_grid);
+    // "off" means no key at all
+    const dropOff = next.show_me === "off" || next.show_me === undefined;
 
     // keep persons + calendars untouched by the settings form
     // a default-on switch that is on stays out of the YAML, as before
@@ -466,6 +483,10 @@ export class FamilyBoardCardEditor extends LitElement implements LovelaceCardEdi
         delete next[k];
         delete base[k];
       }
+    }
+    if (dropOff) {
+      delete next.show_me;
+      delete base.show_me;
     }
     this._emit({
       ...(base as FamilyBoardConfig),
