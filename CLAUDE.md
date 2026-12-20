@@ -73,7 +73,8 @@ be mentioned as a hint. `src/shared/person-palette.ts` is mirrored in both repos
   alerts on phones, photo upload, morning blueprint. Preview harness:
   `?tasks=1&writable=1` (`&simple=1`, `&bg=1`).
 - PR #57 (TypeScript 7): on hold until `@rollup/plugin-typescript` supports TS 7
-  (12.3.0 does not). Check `npm view @rollup/plugin-typescript version`.
+  (12.3.0 and 12.4.0 do not: the build fails with "reading 'ES2015'", tested
+  Dec 2026 with TS 7.1.2). Check `npm view @rollup/plugin-typescript version`.
 
 ## Backlog (on hold – the maintainer wants to think it through first)
 Do not start these without asking. Released and built in Dec 2026 (branch
