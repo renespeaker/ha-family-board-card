@@ -83,7 +83,7 @@ for (const locale of ["de-DE", "en-US"]) {
 /* --- the new-event dialog with a series still fits ------------------ */
 for (const locale of ["de-DE", "en-US"]) {
   for (const width of [1400, 400]) {
-    const { page, errors } = await open({ width, locale, writable: true });
+    const { page, errors } = await open({ width, locale, writable: true, extra: "&allw=1" });
     await page.evaluate(async () => {
       const el = document.querySelector("family-board-card");
       el._openCreate(0, el._day, 16 * 60);
@@ -98,12 +98,18 @@ for (const locale of ["de-DE", "en-US"]) {
       return {
         overflow: d.scrollWidth - d.clientWidth,
         until: !!d.querySelector('input[type="date"]'),
+        also: d.querySelectorAll(".dlg-also .pfchip").length,
       };
     });
     check(
       `Serien-Dialog ohne Überlauf (${locale}, ${width}px)`,
       r.overflow <= 0 && r.until,
       `${r.overflow}px${r.until ? "" : ", kein Bis-Feld"}`,
+    );
+    check(
+      `Neuer Termin: „Auch für“ bietet die anderen an (${locale}, ${width}px)`,
+      r.also >= 2,
+      `${r.also}`,
     );
     check(
       `keine Konsolenfehler (Serie, ${locale}, ${width}px)`,
@@ -1086,6 +1092,29 @@ for (const [lang, locale] of [
   });
   check(`Handy: nichts läuft bei 390px seitlich aus (${lang})`, bleed <= 0, `${bleed}px`);
   check(`keine Konsolenfehler (Handy, ${lang})`, errors.length === 0, errors.join(" | "));
+  await page.close();
+}
+
+/* --- new event for several people: the "also for" row ---------------- */
+for (const width of [1400, 390]) {
+  const { page, errors } = await open({ width, writable: true, extra: "&allw=1" });
+  await page.evaluate(async () => {
+    const el = document.querySelector("family-board-card");
+    el._openCreate(0, el._day, 16 * 60);
+    await el.updateComplete;
+    el.renderRoot.querySelector(".dlg-also .pfchip").click();
+    await el.updateComplete;
+  });
+  const on = await page.evaluate(
+    () =>
+      document
+        .querySelector("family-board-card")
+        .renderRoot.querySelectorAll(".dlg-also .pfchip.on").length,
+  );
+  check(`Neuer Termin: Person dazunehmen (${width}px)`, on === 1, `${on}`);
+  const found = await axe(page, null, { rules: { "color-contrast": { enabled: false } } });
+  check(`axe: Termin-Dialog mit „Auch für“ (${width}px)`, found.length === 0, found.join(", "));
+  check(`keine Konsolenfehler („Auch für“, ${width}px)`, errors.length === 0, errors.join(" | "));
   await page.close();
 }
 
