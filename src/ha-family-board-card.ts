@@ -141,6 +141,7 @@ export interface FamilyBoardConfig extends LovelaceCardConfig {
   message_entity?: string; // input_text.*: "Name: text" from the phone, shown big on the wall
   message_hours?: number; // how long a wall message stays. default 3
   show_presence?: boolean; // "since 17:10" in the status, and where everyone really was in the timeline
+  lists_by_name?: boolean; // "Mia: take out the bins" on a shared list shows as Mia's task
   person_filter?: boolean; // avatars above the board pick whose plans are shown; each device keeps its pick
   show_me?: "first" | "only"; // the logged-in Home Assistant user's own person comes first, or alone
   ping_topics?: string[]; // "🍽️ Dinner's ready", "? 🕐 When are you home?" (? = asks for an answer)
@@ -233,6 +234,7 @@ interface DialogState {
   repeat: RepeatFreq; // new events only: make it a series ("" = once)
   repeatUntil: string; // last day of the series ("YYYY-MM-DD"), "" = open-ended
   calendarOptions?: string[]; // when a person has several writable calendars
+  also?: number[]; // new events: more people the same event goes to (their own calendars)
   busy?: boolean;
   error?: string;
 }
@@ -1334,6 +1336,32 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
   }
 
   /**
+   * Every to-do of one person: their own lists, and with `lists_by_name` the
+   * items of the shared `lists` that start with their name or claim prefix
+   * ("Mia: take out the bins"), shown without it.
+   */
+  private _itemsOf(idx: number): Array<{ entity: string; item: TodoItem; summary: string }> {
+    const out: Array<{ entity: string; item: TodoItem; summary: string }> = [];
+    if (this._config?.show_tasks === false) return out;
+    for (const entity of this._personLists(idx))
+      for (const item of this._tasks[entity] ?? [])
+        out.push({ entity, item, summary: item.summary });
+    if (this._config.lists_by_name) {
+      const p = this._persons[idx];
+      const flags = [this._personName(p, idx), ...prefixList(p.claim_prefix)];
+      const own = this._personLists(idx);
+      for (const entity of this._listEntities()) {
+        if (own.includes(entity)) continue;
+        for (const item of this._tasks[entity] ?? []) {
+          const rest = afterAnyPrefix(item.summary, flags);
+          if (rest !== null && rest.trim()) out.push({ entity, item, summary: rest.trim() });
+        }
+      }
+    }
+    return out;
+  }
+
+  /**
    * Open tasks of one person that are due on `date` or already overdue.
    * Overdue ones are pulled onto today so they cannot quietly fall off the
    * bottom of the week.
@@ -1341,17 +1369,17 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
   private _tasksFor(idx: number, date: Date): BoardTask[] {
     if (this._isOff(idx)) return [];
     const person = this._persons[idx];
-    const lists = this._personLists(idx);
-    if (lists.length === 0) return [];
+    const mine = this._itemsOf(idx);
+    if (mine.length === 0) return [];
     const dayStart = startOfDay(date);
     const dayEnd = addDays(dayStart, 1);
     const now = new Date();
     const isToday = startOfDay(now).getTime() === dayStart.getTime();
     const out: BoardTask[] = [];
-    for (const entity of lists) {
-      for (const item of this._tasks[entity] ?? []) {
+    for (const { entity, item, summary } of mine) {
+      {
         if (item.status !== "needs_action" || !item.due) continue;
-        if (this._search && !matchesQuery(this._search, [item.summary, person?.name])) continue;
+        if (this._search && !matchesQuery(this._search, [summary, person?.name])) continue;
         const deadline = taskDeadline(item.due);
         if (isNaN(deadline.getTime())) continue;
         const overdue = deadline.getTime() < now.getTime();
@@ -1363,7 +1391,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
           personIdx: idx,
           entity,
           uid: item.uid,
-          summary: item.summary,
+          summary,
           due: deadline,
           allDayDue: item.due.length <= 10,
           overdue,
@@ -3277,7 +3305,8 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
    */
   private _renderTasks() {
     const cols = this._cols((p, i) => [p, i] as const).filter(
-      ([, i]) => !this._isOff(i) && this._personLists(i).length > 0,
+      ([, i]) =>
+        !this._isOff(i) && (this._personLists(i).length > 0 || this._itemsOf(i).length > 0),
     );
     if (cols.length === 0) {
       return html`<div class="tasksview empty">${this._t("tasks_none")}</div>`;
@@ -3293,10 +3322,10 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
     return html`<div class="tasksview">
       ${cols.map(([p, i]) => {
         const items: Array<BoardTask & { group: number }> = [];
-        for (const entity of this._personLists(i)) {
-          for (const it of this._tasks[entity] ?? []) {
+        for (const { entity, item: it, summary } of this._itemsOf(i)) {
+          {
             if (it.status !== "needs_action") continue;
-            if (this._search && !matchesQuery(this._search, [it.summary, p.name])) continue;
+            if (this._search && !matchesQuery(this._search, [summary, p.name])) continue;
             const due = it.due ? taskDeadline(it.due) : undefined;
             const ok = due && !isNaN(due.getTime());
             const group = !ok
@@ -3310,7 +3339,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
               personIdx: i,
               entity,
               uid: it.uid,
-              summary: it.summary,
+              summary,
               due: ok ? due! : new Date(8.64e15),
               allDayDue: !it.due || it.due.length <= 10,
               overdue: group === 0,
@@ -5921,8 +5950,25 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
     try {
       const event = this._buildPayload(d);
       if (d.mode === "create") {
-        event.summary = this._withFlag(d.personIdx, d.calendar, event.summary);
-        await this.hass.callWS({ type: "calendar/event/create", entity_id: d.calendar, event });
+        const failed = await this._createForAll(d, event);
+        if (failed.length) {
+          // what went in stays; say who is missing, so it can be added alone
+          // a second save tries just the missing people, not the ones that have it
+          const [first, ...rest] = failed;
+          this._dialog = {
+            ...d,
+            busy: false,
+            personIdx: first,
+            calendar: this._writableCals(this._persons[first])[0],
+            calendarOptions: undefined,
+            also: rest,
+            error: `${this._t("save_failed_for")} ${failed
+              .map((i) => this._personName(this._persons[i], i))
+              .join(", ")}`,
+          };
+          await this._refetch();
+          return;
+        }
       } else {
         await this.hass.callWS({
           type: "calendar/event/update",
@@ -5939,6 +5985,78 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
     } catch (e: any) {
       this._dialog = { ...d, busy: false, error: e?.message || this._t("save_failed") };
     }
+  }
+
+  /**
+   * A new event goes to its person and to everyone ticked under "also for",
+   * each in their first writable calendar. A calendar two people share gets
+   * it once (unless its title flag differs). Returns who did not get it.
+   */
+  private async _createForAll(d: DialogState, event: Record<string, unknown>): Promise<number[]> {
+    const base = String(event.summary ?? "");
+    const targets: Array<{ idx: number; cal: string; summary: string }> = [
+      { idx: d.personIdx, cal: d.calendar, summary: this._withFlag(d.personIdx, d.calendar, base) },
+    ];
+    for (const idx of d.also ?? []) {
+      if (idx === d.personIdx) continue;
+      const cal = this._writableCals(this._persons[idx])[0];
+      if (!cal) continue;
+      const summary = this._withFlag(idx, cal, base);
+      if (targets.some((t) => t.cal === cal && t.summary === summary)) continue;
+      targets.push({ idx, cal, summary });
+    }
+    const failed: number[] = [];
+    for (const [k, t] of targets.entries()) {
+      try {
+        await this.hass.callWS({
+          type: "calendar/event/create",
+          entity_id: t.cal,
+          event: { ...event, summary: t.summary },
+        });
+      } catch (e) {
+        if (k === 0) throw e; // the person the dialog was opened for: nothing went in
+        failed.push(t.idx);
+      }
+    }
+    return failed;
+  }
+
+  /** People a new event can also go to: everyone else with a calendar the card may write to. */
+  private _alsoCandidates(d: DialogState): number[] {
+    return this._persons
+      .map((_p, i) => i)
+      .filter((i) => i !== d.personIdx && this._writableCals(this._persons[i]).length > 0);
+  }
+
+  private _alsoRow(d: DialogState) {
+    const who = this._alsoCandidates(d);
+    if (!who.length) return nothing;
+    return html`<div class="dlg-also" role="group" aria-label=${this._t("also_for")}>
+      <span class="dlg-also-l">${this._t("also_for")}</span>
+      ${who.map((i) => {
+        const p = this._persons[i];
+        const on = (d.also ?? []).includes(i);
+        return html`<button
+          type="button"
+          class="pfchip ${on ? "on" : ""}"
+          aria-pressed=${on ? "true" : "false"}
+          ?disabled=${d.busy}
+          @click=${() => this._toggleAlso(i)}
+        >
+          ${this._avatar(p, i)}<span class="pfname">${this._personName(p, i)}</span>
+        </button>`;
+      })}
+    </div>`;
+  }
+
+  private _toggleAlso(idx: number): void {
+    const d = this._dialog;
+    if (!d) return;
+    const also = d.also ?? [];
+    this._dialog = {
+      ...d,
+      also: also.includes(idx) ? also.filter((i) => i !== idx) : [...also, idx],
+    };
   }
 
   private async _deleteDialog(): Promise<void> {
@@ -6021,6 +6139,7 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
                 this._dlgField("summary", (e.target as HTMLInputElement).value)}
             />
           </label>
+          ${d.mode === "create" ? this._alsoRow(d) : nothing}
 
           <label class="chk">
             <input
@@ -8113,6 +8232,19 @@ export class FamilyBoardCard extends LitElement implements LovelaceCard {
       .listitem {
         min-height: 40px;
       }
+    }
+    /* new event: who else it goes to */
+    .dlg-also {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      margin: -2px 0 10px;
+    }
+    .dlg-also-l {
+      font-size: 12.5px;
+      color: var(--secondary-text-color);
+      margin-right: 2px;
     }
     /* person filter: who this device shows */
     .pfilter {

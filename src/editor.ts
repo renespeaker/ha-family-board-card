@@ -68,6 +68,14 @@ const group = (title: string, icon: string, schema: unknown[]) => ({
 export class FamilyBoardCardEditor extends LitElement implements LovelaceCardEditor {
   @property({ attribute: false }) public hass!: HomeAssistant;
   @state() private _config!: FamilyBoardConfig;
+  /** Creating a Local Calendar / Local To-do for a person, right in the editor (admins). */
+  @state() private _make?: {
+    idx: number;
+    kind: "calendar" | "tasks";
+    name: string;
+    busy?: boolean;
+    error?: string;
+  };
 
   public setConfig(config: FamilyBoardConfig): void {
     this._config = config;
@@ -326,6 +334,9 @@ export class FamilyBoardCardEditor extends LitElement implements LovelaceCardEdi
             ]
           : []),
         { name: "lists", selector: { entity: { filter: { domain: "todo" }, multiple: true } } },
+        ...((Array.isArray(cfg.lists) ? cfg.lists.length : cfg.lists)
+          ? [{ name: "lists_by_name", selector: { boolean: {} } }]
+          : []),
         {
           name: "meal_calendars",
           selector: { entity: { filter: { domain: "calendar" }, multiple: true } },
@@ -593,6 +604,126 @@ export class FamilyBoardCardEditor extends LitElement implements LovelaceCardEdi
     const merged = [...this._persons.filter((p) => p.name || p.person || p.calendar)];
     for (const d of detected) if (!known.has(d.person)) merged.push(d);
     this._emit({ ...this._config, persons: merged });
+  }
+
+  /* ---- new calendar / list in Home Assistant (admins) -------------- */
+  private _isAdmin(): boolean {
+    return (this.hass as { user?: { is_admin?: boolean } } | undefined)?.user?.is_admin === true;
+  }
+
+  private _startMake(idx: number, kind: "calendar" | "tasks"): void {
+    const p = this._persons[idx];
+    const who = p.name || `${this._t("person_n")} ${idx + 1}`;
+    this._make = {
+      idx,
+      kind,
+      name: kind === "calendar" ? who : `${who} ${this._t("mk_tasks_suffix")}`,
+    };
+  }
+
+  /**
+   * Runs Home Assistant's own setup of Local Calendar or Local To-do with the
+   * typed name, then puts the new entity on the person. Nothing is kept on the
+   * card that Home Assistant did not create.
+   */
+  private async _doMake(): Promise<void> {
+    const m = this._make;
+    if (!m || !m.name.trim()) return;
+    this._make = { ...m, busy: true, error: undefined };
+    const cal = m.kind === "calendar";
+    const name = m.name.trim();
+    try {
+      const flow = await this.hass.callApi<{ flow_id: string }>(
+        "POST",
+        "config/config_entries/flow",
+        { handler: cal ? "local_calendar" : "local_todo", show_advanced_options: false },
+      );
+      const res = await this.hass.callApi<{
+        type: string;
+        reason?: string;
+        result?: { entry_id?: string };
+      }>(
+        "POST",
+        `config/config_entries/flow/${flow.flow_id}`,
+        cal ? { calendar_name: name } : { todo_list_name: name },
+      );
+      if (res.type !== "create_entry") {
+        throw new Error(res.reason === "already_configured" ? this._t("mk_exists") : res.reason);
+      }
+      const entity = await this._entityOf(res.result?.entry_id, cal ? "calendar" : "todo");
+      if (!entity) throw new Error(this._t("mk_no_entity"));
+      const persons = [...this._persons];
+      const p = { ...persons[m.idx] };
+      const key = cal ? "calendar" : "tasks";
+      const had = p[key];
+      const list = Array.isArray(had) ? had : had ? [had] : [];
+      p[key] = list.length ? [...list, entity] : entity;
+      persons[m.idx] = p;
+      this._make = undefined;
+      this._emit({ ...this._config, persons });
+    } catch (e) {
+      this._make = { ...m, busy: false, error: (e as Error)?.message || this._t("mk_failed") };
+    }
+  }
+
+  /** The entity a new config entry brought, read from the entity registry (it may lag a moment). */
+  private async _entityOf(
+    entryId: string | undefined,
+    domain: string,
+  ): Promise<string | undefined> {
+    if (!entryId) return undefined;
+    for (let i = 0; i < 10; i++) {
+      const list = await this.hass.callWS<Array<{ entity_id: string; config_entry_id?: string }>>({
+        type: "config/entity_registry/list",
+      });
+      const hit = list?.find(
+        (r) => r.config_entry_id === entryId && r.entity_id.startsWith(`${domain}.`),
+      );
+      if (hit) return hit.entity_id;
+      await new Promise((ok) => setTimeout(ok, 300));
+    }
+    return undefined;
+  }
+
+  private _makeRow(idx: number) {
+    if (!this._isAdmin()) return nothing;
+    const m = this._make;
+    if (!m || m.idx !== idx) {
+      return html`<div class="mkrow">
+        <button class="mk" @click=${() => this._startMake(idx, "calendar")}>
+          ${this._t("mk_calendar")}
+        </button>
+        <button class="mk" @click=${() => this._startMake(idx, "tasks")}>
+          ${this._t("mk_list")}
+        </button>
+      </div>`;
+    }
+    return html`<form
+      class="mkform"
+      @submit=${(e: Event) => {
+        e.preventDefault();
+        this._doMake();
+      }}
+    >
+      <label>
+        <span>${this._t(m.kind === "calendar" ? "mk_calendar_name" : "mk_list_name")}</span>
+        <input
+          type="text"
+          .value=${m.name}
+          ?disabled=${m.busy}
+          @input=${(e: Event) =>
+            (this._make = { ...m, name: (e.target as HTMLInputElement).value })}
+        />
+      </label>
+      <button type="submit" class="mk primary" ?disabled=${m.busy || !m.name.trim()}>
+        ${m.busy ? this._t("mk_busy") : this._t("mk_create")}
+      </button>
+      <button type="button" class="mk" ?disabled=${m.busy} @click=${() => (this._make = undefined)}>
+        ${this._t("mk_cancel")}
+      </button>
+      ${m.error ? html`<div class="mkerr" role="alert">${m.error}</div>` : nothing}
+      <div class="mkhint">${this._t("mk_hint")}</div>
+    </form>`;
   }
 
   private _removePerson(idx: number): void {
@@ -922,6 +1053,7 @@ export class FamilyBoardCardEditor extends LitElement implements LovelaceCardEdi
                 .computeHelper=${this._helper}
                 @value-changed=${(e: CustomEvent) => this._personChanged(idx, e)}
               ></ha-form>
+              ${this._makeRow(idx)}
             </div>
           `,
         )}
@@ -1402,6 +1534,56 @@ export class FamilyBoardCardEditor extends LitElement implements LovelaceCardEdi
       font-size: 11px;
       font-weight: 700;
       line-height: 1;
+    }
+    .mkrow,
+    .mkform {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      gap: 8px;
+      margin-top: 8px;
+    }
+    .mkform label {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      flex: 1 1 180px;
+      font-size: 12px;
+      color: var(--secondary-text-color);
+    }
+    .mkform input {
+      font: inherit;
+      font-size: 14px;
+      padding: 6px 8px;
+      border-radius: 6px;
+      border: 1px solid var(--divider-color);
+      background: var(--card-background-color);
+      color: var(--primary-text-color);
+    }
+    .mk {
+      font: inherit;
+      font-size: 13px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      border: 1px dashed var(--divider-color);
+      background: transparent;
+      color: var(--primary-text-color);
+      cursor: pointer;
+    }
+    .mk.primary {
+      border-style: solid;
+      background: var(--primary-color);
+      color: var(--text-primary-color, #fff);
+    }
+    .mkerr {
+      flex-basis: 100%;
+      color: var(--error-color, #db4437);
+      font-size: 12.5px;
+    }
+    .mkhint {
+      flex-basis: 100%;
+      font-size: 12px;
+      color: var(--secondary-text-color);
     }
     .addrow {
       display: flex;

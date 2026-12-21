@@ -78,6 +78,9 @@ const EN: Dict = {
     "Other users can look and check off, but not create, move, edit or delete events or add tasks",
   l_lists: "Lists side by side",
   h_lists: "Todo lists below the day view (shopping, household …): check off and add right there",
+  l_lists_by_name: "Hand out list items by name",
+  h_lists_by_name:
+    "“Mia: take out the bins” on one of these lists shows as Mia's task – on the board and in the tasks view",
   l_quick_add: "New event by sentence",
   h_quick_add:
     "“Ben football Saturday 11am” – who, what, when in German or English; opens the event to check",
@@ -252,6 +255,18 @@ const EN: Dict = {
   h_message_entity:
     "“Name: text” in this helper shows big on the wall; the automation template writes phone replies here",
   l_message_hours: "Show a message for (hours)",
+  mk_calendar: "＋ New calendar",
+  mk_list: "＋ New to-do list",
+  mk_calendar_name: "Name of the new calendar",
+  mk_list_name: "Name of the new list",
+  mk_create: "Create",
+  mk_cancel: "Cancel",
+  mk_busy: "Creating …",
+  mk_exists: "A calendar or list with this name already exists.",
+  mk_no_entity: "Created, but the new entity did not show up – reload and pick it by hand.",
+  mk_failed: "Could not create it.",
+  mk_hint: "Creates a Local Calendar or Local To-do in Home Assistant and puts it on this person.",
+  mk_tasks_suffix: "to-dos",
   l_person_filter: "Pick whose plans are shown",
   h_person_filter:
     "Avatars above the board: tap one to see only that person, “All” brings everyone back. Each phone keeps its own pick.",
@@ -369,6 +384,9 @@ const DE: Dict = {
     "Andere Benutzer können schauen und abhaken, aber keine Termine anlegen, verschieben, ändern oder löschen und keine Aufgaben anlegen",
   l_lists: "Listen nebeneinander",
   h_lists: "Todo-Listen unter der Tagesansicht (Einkauf, Haushalt …): direkt abhaken und ergänzen",
+  l_lists_by_name: "Einträge per Namen verteilen",
+  h_lists_by_name:
+    "„Mia: Müll rausbringen“ auf einer dieser Listen erscheint als Mias Aufgabe – im Board und in der Ansicht Aufgaben",
   l_quick_add: "Termin per Satz",
   h_quick_add:
     "„Ben Fußball Samstag 11 Uhr“ – wer, was, wann auf Deutsch oder Englisch; öffnet den Termin zum Prüfen",
@@ -539,6 +557,20 @@ const DE: Dict = {
   h_message_entity:
     "„Name: Text“ in diesem Helfer erscheint groß an der Wand; die Automations-Vorlage schreibt Antworten vom Handy hierher",
   l_message_hours: "Nachricht anzeigen für (Stunden)",
+  mk_calendar: "＋ Neuer Kalender",
+  mk_list: "＋ Neue Aufgabenliste",
+  mk_calendar_name: "Name des neuen Kalenders",
+  mk_list_name: "Name der neuen Liste",
+  mk_create: "Anlegen",
+  mk_cancel: "Abbrechen",
+  mk_busy: "Wird angelegt …",
+  mk_exists: "Einen Kalender oder eine Liste mit diesem Namen gibt es schon.",
+  mk_no_entity:
+    "Angelegt, aber die neue Entität ist nicht aufgetaucht – neu laden und von Hand wählen.",
+  mk_failed: "Konnte nicht angelegt werden.",
+  mk_hint:
+    "Legt in Home Assistant einen lokalen Kalender oder eine lokale To-do-Liste an und trägt sie bei dieser Person ein.",
+  mk_tasks_suffix: "Aufgaben",
   l_person_filter: "Auswählen, wessen Pläne zu sehen sind",
   h_person_filter:
     "Avatare über dem Board: Antippen zeigt nur diese Person, „Alle“ holt alle zurück. Jedes Handy merkt sich seine Wahl.",
@@ -657,6 +689,9 @@ const NL: Dict = {
   l_lists: "Lijsten naast elkaar",
   h_lists:
     "Takenlijsten onder de dagweergave (boodschappen, huishouden …): meteen afvinken en aanvullen",
+  l_lists_by_name: "Lijstitems per naam verdelen",
+  h_lists_by_name:
+    "“Mia: vuilnis buitenzetten” op een van deze lijsten verschijnt als taak van Mia – op het bord en in de takenweergave",
   l_quick_add: "Afspraak in één zin",
   h_quick_add:
     "“Ben football Saturday 11am” – wie, wat, wanneer in het Duits of Engels; opent de afspraak om te controleren",
@@ -837,6 +872,20 @@ const NL: Dict = {
   h_message_entity:
     "“Naam: tekst” in deze helper verschijnt groot op de wand; de automatiseringssjabloon schrijft antwoorden van de telefoon hierheen",
   l_message_hours: "Bericht tonen gedurende (uur)",
+  mk_calendar: "＋ Nieuwe agenda",
+  mk_list: "＋ Nieuwe takenlijst",
+  mk_calendar_name: "Naam van de nieuwe agenda",
+  mk_list_name: "Naam van de nieuwe lijst",
+  mk_create: "Aanmaken",
+  mk_cancel: "Annuleren",
+  mk_busy: "Bezig …",
+  mk_exists: "Er bestaat al een agenda of lijst met deze naam.",
+  mk_no_entity:
+    "Aangemaakt, maar de nieuwe entiteit verscheen niet – herlaad en kies hem met de hand.",
+  mk_failed: "Kon niet worden aangemaakt.",
+  mk_hint:
+    "Maakt in Home Assistant een lokale agenda of lokale takenlijst aan en zet die bij deze persoon.",
+  mk_tasks_suffix: "taken",
   l_person_filter: "Kiezen wiens plannen te zien zijn",
   h_person_filter:
     "Avatars boven het bord: tik er een aan om alleen die persoon te zien, “Iedereen” haalt iedereen terug. Elke telefoon onthoudt zijn keuze.",
@@ -957,6 +1006,9 @@ const FR: Dict = {
     "Les autres utilisateurs peuvent regarder et cocher, mais pas créer, déplacer, modifier ou supprimer des événements ni ajouter des tâches",
   l_lists: "Listes côte à côte",
   h_lists: "Listes todo sous la vue jour (courses, ménage …) : cocher et ajouter directement",
+  l_lists_by_name: "Répartir les éléments par prénom",
+  h_lists_by_name:
+    "« Mia : sortir les poubelles » sur une de ces listes devient une tâche de Mia – sur le tableau et dans la vue tâches",
   l_quick_add: "Événement en une phrase",
   h_quick_add:
     "« Ben football Saturday 11am » – qui, quoi, quand en allemand ou en anglais ; ouvre l’événement pour vérifier",
@@ -1143,6 +1195,20 @@ const FR: Dict = {
   h_message_entity:
     "« Nom : texte » dans cet assistant s'affiche en grand au mur ; le modèle d'automatisation y écrit les réponses du téléphone",
   l_message_hours: "Afficher un message pendant (heures)",
+  mk_calendar: "＋ Nouveau calendrier",
+  mk_list: "＋ Nouvelle liste de tâches",
+  mk_calendar_name: "Nom du nouveau calendrier",
+  mk_list_name: "Nom de la nouvelle liste",
+  mk_create: "Créer",
+  mk_cancel: "Annuler",
+  mk_busy: "Création …",
+  mk_exists: "Un calendrier ou une liste porte déjà ce nom.",
+  mk_no_entity:
+    "Créé, mais la nouvelle entité n'est pas apparue – rechargez et choisissez-la à la main.",
+  mk_failed: "Création impossible.",
+  mk_hint:
+    "Crée un calendrier local ou une liste de tâches locale dans Home Assistant et l'attribue à cette personne.",
+  mk_tasks_suffix: "tâches",
   l_person_filter: "Choisir quels plannings afficher",
   h_person_filter:
     "Avatars au-dessus du tableau : touchez-en un pour ne voir que cette personne, « Tous » ramène tout le monde. Chaque téléphone garde son choix.",
@@ -1262,6 +1328,9 @@ const ES: Dict = {
     "Los demás usuarios pueden mirar y marcar, pero no crear, mover, editar ni borrar eventos ni añadir tareas",
   l_lists: "Listas una al lado de otra",
   h_lists: "Listas todo bajo la vista de día (compra, casa …): marcar y añadir allí mismo",
+  l_lists_by_name: "Repartir elementos por nombre",
+  h_lists_by_name:
+    "«Mia: sacar la basura» en una de estas listas aparece como tarea de Mia, en el tablero y en la vista de tareas",
   l_quick_add: "Evento en una frase",
   h_quick_add:
     "«Ben football Saturday 11am» – quién, qué, cuándo en alemán o inglés; abre el evento para revisarlo",
@@ -1444,6 +1513,19 @@ const ES: Dict = {
   h_message_entity:
     "«Nombre: texto» en este ayudante se muestra en grande en la pared; la plantilla de automatización escribe aquí las respuestas del teléfono",
   l_message_hours: "Mostrar un mensaje durante (horas)",
+  mk_calendar: "＋ Nuevo calendario",
+  mk_list: "＋ Nueva lista de tareas",
+  mk_calendar_name: "Nombre del nuevo calendario",
+  mk_list_name: "Nombre de la nueva lista",
+  mk_create: "Crear",
+  mk_cancel: "Cancelar",
+  mk_busy: "Creando …",
+  mk_exists: "Ya existe un calendario o una lista con este nombre.",
+  mk_no_entity: "Creado, pero la nueva entidad no apareció: recarga y elígela a mano.",
+  mk_failed: "No se pudo crear.",
+  mk_hint:
+    "Crea un calendario local o una lista de tareas local en Home Assistant y la asigna a esta persona.",
+  mk_tasks_suffix: "tareas",
   l_person_filter: "Elegir qué planes se ven",
   h_person_filter:
     "Avatares sobre el tablero: toca uno para ver solo a esa persona, «Todos» trae a todos de vuelta. Cada teléfono recuerda su elección.",

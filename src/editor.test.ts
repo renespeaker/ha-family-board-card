@@ -496,3 +496,91 @@ describe("look: style, palette and colours", () => {
     expect("accent_color" in seen[seen.length - 1]).toBe(false);
   });
 });
+
+describe("new calendar or list right from the editor", () => {
+  async function withHass(
+    admin: boolean,
+    answer: Record<string, unknown> = { type: "create_entry", result: { entry_id: "e1" } },
+  ) {
+    const m = await mountEditor({ persons: [{ name: "Mia", calendar: "calendar.mia" }] });
+    const calls: Array<{ path: string; body: Record<string, unknown> }> = [];
+    const el = m.el as unknown as {
+      hass: Record<string, unknown>;
+      updateComplete: Promise<unknown>;
+    };
+    el.hass = {
+      ...el.hass,
+      user: { is_admin: admin },
+      callApi: async (_m: string, path: string, body: Record<string, unknown>) => {
+        calls.push({ path, body });
+        return path.endsWith("/flow") ? { flow_id: "f1", type: "form" } : answer;
+      },
+      callWS: async () => [
+        { entity_id: "sensor.other", config_entry_id: "x" },
+        { entity_id: "todo.mia_aufgaben", config_entry_id: "e1" },
+        { entity_id: "calendar.mia_2", config_entry_id: "e1" },
+      ],
+    };
+    await el.updateComplete;
+    const seen: Array<Record<string, unknown>> = [];
+    m.el.addEventListener("config-changed", (e) =>
+      seen.push((e as CustomEvent).detail.config as Record<string, unknown>),
+    );
+    return { ...m, calls, seen, el };
+  }
+  const btn = (root: ShadowRoot, text: string) =>
+    [...root.querySelectorAll<HTMLButtonElement>("button.mk")].find((b) =>
+      (b.textContent ?? "").includes(text),
+    )!;
+  const settle = async (el: { updateComplete: Promise<unknown> }) => {
+    for (let i = 0; i < 6; i++) {
+      await new Promise((ok) => setTimeout(ok, 0));
+      await el.updateComplete;
+    }
+  };
+
+  it("is offered to administrators only", async () => {
+    expect((await withHass(false)).root.querySelector(".mkrow")).toBeNull();
+    expect((await withHass(true)).root.querySelector(".mkrow")).not.toBeNull();
+  });
+
+  it("creates a Local To-do list with the person's name and puts it on the person", async () => {
+    const m = await withHass(true);
+    btn(m.root, "Aufgabenliste").click();
+    await m.el.updateComplete;
+    expect(m.root.querySelector<HTMLInputElement>(".mkform input")!.value).toBe("Mia Aufgaben");
+    m.root.querySelector<HTMLFormElement>(".mkform")!.dispatchEvent(new Event("submit"));
+    await settle(m.el);
+    expect(m.calls[0]).toEqual({
+      path: "config/config_entries/flow",
+      body: { handler: "local_todo", show_advanced_options: false },
+    });
+    expect(m.calls[1]).toEqual({
+      path: "config/config_entries/flow/f1",
+      body: { todo_list_name: "Mia Aufgaben" },
+    });
+    const persons = m.seen[m.seen.length - 1]?.persons as Array<Record<string, unknown>>;
+    expect(persons[0].tasks).toBe("todo.mia_aufgaben");
+  });
+
+  it("adds a new Local Calendar next to the person's calendar", async () => {
+    const m = await withHass(true);
+    btn(m.root, "Kalender").click();
+    await m.el.updateComplete;
+    m.root.querySelector<HTMLFormElement>(".mkform")!.dispatchEvent(new Event("submit"));
+    await settle(m.el);
+    expect(m.calls[1].body).toEqual({ calendar_name: "Mia" });
+    const persons = m.seen[m.seen.length - 1]?.persons as Array<Record<string, unknown>>;
+    expect(persons[0].calendar).toEqual(["calendar.mia", "calendar.mia_2"]);
+  });
+
+  it("says so when the name is taken, and changes nothing", async () => {
+    const m = await withHass(true, { type: "abort", reason: "already_configured" });
+    btn(m.root, "Kalender").click();
+    await m.el.updateComplete;
+    m.root.querySelector<HTMLFormElement>(".mkform")!.dispatchEvent(new Event("submit"));
+    await settle(m.el);
+    expect(m.root.querySelector(".mkerr")?.textContent).toContain("gibt es schon");
+    expect(m.seen).toHaveLength(0);
+  });
+});

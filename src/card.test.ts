@@ -3779,3 +3779,159 @@ describe("phones: pick people, own plans first, a compact head", () => {
     expect(m.text()).toContain("Oma ruft an");
   });
 });
+
+describe("one new event for several people", () => {
+  const persons = [
+    { name: "Anna", calendar: "calendar.anna" },
+    { name: "Ben", calendar: "calendar.ben" },
+    { name: "Mia", calendar: "calendar.mia" },
+    { name: "Oma", calendar: "calendar.oma" },
+  ];
+  const cfg: Partial<FamilyBoardConfig> = {
+    view: "day",
+    views: ["day"],
+    start_hour: 7,
+    end_hour: 20,
+    persons,
+  };
+  const opts = {
+    calendars: { "calendar.anna": [], "calendar.ben": [], "calendar.mia": [], "calendar.oma": [] },
+    writable: ["calendar.anna", "calendar.ben", "calendar.mia"],
+  };
+  type El = {
+    _openCreate(i: number, d: number, m?: number): void;
+    hass: Record<string, unknown>;
+    updateComplete: Promise<unknown>;
+  };
+  async function open(refuse?: string) {
+    const m = await mount(cfg, opts);
+    const el = m.el as unknown as El;
+    if (refuse) {
+      const ws = el.hass.callWS as (msg: Record<string, unknown>) => Promise<unknown>;
+      el.hass = {
+        ...el.hass,
+        callWS: async (msg: Record<string, unknown>) => {
+          if (msg.type === "calendar/event/create" && msg.entity_id === refuse) {
+            m.wsCalls.push(msg);
+            throw new Error("refused");
+          }
+          return ws(msg);
+        },
+      };
+    }
+    el._openCreate(0, 4, 16 * 60);
+    await el.updateComplete;
+    const input = m.root.querySelector(".dialog input[type=text]") as HTMLInputElement;
+    input.value = "Elternabend";
+    input.dispatchEvent(new Event("input"));
+    await el.updateComplete;
+    return { m, el };
+  }
+  const tick = async (m: Awaited<ReturnType<typeof mount>>, el: El, name: string) => {
+    (m.all(".dlg-also .pfchip").find((b) => b.textContent?.includes(name)) as HTMLElement).click();
+    await el.updateComplete;
+  };
+  const save = async (m: Awaited<ReturnType<typeof mount>>, el: El) => {
+    (m.root.querySelector(".dialog button.primary") as HTMLButtonElement).click();
+    for (let i = 0; i < 4; i++) {
+      await vi.advanceTimersByTimeAsync(0);
+      await el.updateComplete;
+    }
+  };
+  const created = (m: Awaited<ReturnType<typeof mount>>) =>
+    m.wsCalls.filter((c) => c.type === "calendar/event/create").map((c) => c.entity_id);
+
+  it("offers everyone else whose calendar the card may write to", async () => {
+    const { m } = await open();
+    expect(m.texts(".dlg-also .pfchip")).toEqual(["BE Ben", "MI Mia"]);
+  });
+
+  it("puts the event in each ticked person's calendar", async () => {
+    const { m, el } = await open();
+    await tick(m, el, "Ben");
+    await save(m, el);
+    expect(created(m)).toEqual(["calendar.anna", "calendar.ben"]);
+    expect(m.root.querySelector(".dialog")).toBeNull();
+  });
+
+  it("without a tick it stays one event, as before", async () => {
+    const { m, el } = await open();
+    await save(m, el);
+    expect(created(m)).toEqual(["calendar.anna"]);
+  });
+
+  it("keeps what went in and names who is missing, and a retry adds only them", async () => {
+    const { m, el } = await open("calendar.mia");
+    await tick(m, el, "Ben");
+    await tick(m, el, "Mia");
+    await save(m, el);
+    expect(created(m)).toEqual(["calendar.anna", "calendar.ben", "calendar.mia"]);
+    expect(m.text()).toContain("Gespeichert, aber nicht für: Mia");
+    const before = created(m).length;
+    await save(m, el);
+    expect(created(m).slice(before)).toEqual(["calendar.mia"]);
+  });
+});
+
+describe("shared lists handed out by name (lists_by_name)", () => {
+  const cfg: Partial<FamilyBoardConfig> = {
+    view: "day",
+    views: ["day", "tasks"],
+    start_hour: 7,
+    end_hour: 20,
+    task_check: true,
+    lists: ["todo.haus"],
+    persons: [
+      { name: "Ben", calendar: "calendar.ben", tasks: "todo.ben" },
+      { name: "Mia", calendar: "calendar.mia", claim_prefix: "M" },
+    ],
+  };
+  const opts = {
+    calendars: { "calendar.ben": [], "calendar.mia": [] },
+    todos: {
+      "todo.ben": [
+        { uid: "b1", summary: "Hausaufgaben", status: "needs_action", due: "2026-09-11" },
+      ],
+      "todo.haus": [
+        { uid: "h1", summary: "Mia: Müll rausbringen", status: "needs_action", due: "2026-09-11" },
+        { uid: "h2", summary: "Ben: Rasen mähen", status: "needs_action" },
+        { uid: "h3", summary: "M: Blumen gießen", status: "needs_action" },
+        { uid: "h4", summary: "Fenster putzen", status: "needs_action", due: "2026-09-11" },
+        { uid: "h5", summary: "Mia: Zimmer", status: "completed", due: "2026-09-11" },
+      ],
+    },
+  };
+
+  it("leaves shared lists alone unless asked", async () => {
+    const m = await mount(cfg, opts);
+    expect(m.texts(".taskchip").join(" | ")).not.toContain("Müll");
+  });
+
+  it("puts a named item in that person's column, without the name", async () => {
+    const m = await mount({ ...cfg, lists_by_name: true }, opts);
+    const chips = m.texts(".taskchip").join(" | ");
+    expect(chips).toContain("Müll rausbringen");
+    expect(chips).not.toContain("Mia: Müll");
+    expect(chips).not.toContain("Fenster");
+  });
+
+  it("collects them in the tasks view, by name or claim prefix", async () => {
+    const m = await mount({ ...cfg, view: "tasks", lists_by_name: true }, opts);
+    const cols = m.all(".tcol").map((c) => (c.textContent ?? "").replace(/\s+/g, " "));
+    expect(cols).toHaveLength(2);
+    expect(cols[0]).toContain("Hausaufgaben");
+    expect(cols[0]).toContain("Rasen mähen");
+    expect(cols[1]).toContain("Müll rausbringen");
+    expect(cols[1]).toContain("Blumen gießen");
+    expect(cols[1]).not.toContain("Zimmer");
+  });
+
+  it("ticks the item off on the shared list it lives on", async () => {
+    const m = await mount({ ...cfg, view: "tasks", lists_by_name: true }, opts);
+    const col = m.all(".tcol")[1];
+    (col.querySelector(".taskbox.check") as HTMLElement).click();
+    await vi.advanceTimersByTimeAsync(0);
+    const call = m.serviceCalls.find((c) => c.service === "update_item");
+    expect(call?.data).toMatchObject({ entity_id: "todo.haus", item: "h1", status: "completed" });
+  });
+});
