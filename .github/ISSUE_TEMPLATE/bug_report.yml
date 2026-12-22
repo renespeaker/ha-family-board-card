@@ -1,0 +1,73 @@
+name: 🐛 Bug report
+description: Something on the board looks wrong or does not work.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time! The details below help to find the cause quickly.
+        Please remove names, addresses and other private data from what you paste.
+  - type: input
+    id: version
+    attributes:
+      label: Card version
+      description: Shown in the browser console as “FAMILY-BOARD-CARD vX.Y.Z”, or in HACS.
+      placeholder: v0.44.0
+    validations:
+      required: true
+  - type: input
+    id: ha
+    attributes:
+      label: Home Assistant version
+      description: Settings → About.
+      placeholder: "2026.12.1"
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where do you see it?
+      multiple: true
+      options:
+        - Browser on a computer
+        - Wall tablet / kiosk browser
+        - Home Assistant app (iOS)
+        - Home Assistant app (Android)
+        - Visual editor
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and device
+      placeholder: Chrome 131 on Windows, Safari on iPad, Fully Kiosk …
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens?
+      description: What did you do, what did you expect, and what did you see instead?
+      placeholder: |
+        1. Open the week view
+        2. Tap an event
+        Expected: … / Instead: …
+    validations:
+      required: true
+  - type: textarea
+    id: config
+    attributes:
+      label: Card configuration (YAML)
+      description: Card menu → Edit → Show code editor, then copy everything.
+      render: yaml
+    validations:
+      required: true
+  - type: textarea
+    id: console
+    attributes:
+      label: Errors in the browser console
+      description: Optional. Press F12 (or right-click → Inspect → Console) and copy red lines.
+      render: text
+  - type: textarea
+    id: screenshot
+    attributes:
+      label: Screenshot
+      description: Optional, but often the fastest way to show it.

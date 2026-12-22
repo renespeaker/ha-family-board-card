@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 📖 README – options and examples
+    url: https://github.com/renespeaker/ha-family-board-card#readme
+    about: Every option, with examples, in English and German.
+  - name: 📅 Guide – setting up calendars
+    url: https://github.com/renespeaker/ha-family-board-card/blob/main/docs/guide-calendars.md
+    about: Google, iCloud, Outlook and local calendars step by step.

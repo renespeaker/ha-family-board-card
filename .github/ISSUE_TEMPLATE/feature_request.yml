@@ -1,0 +1,27 @@
+name: 💡 Idea or wish
+description: Something your family would like the board to do.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Ideas are welcome! Please first check the README – many things can be switched on in the visual editor already.
+  - type: textarea
+    id: need
+    attributes:
+      label: What would help your family?
+      description: Describe the situation, not only the solution. Who uses the board, where, and what is missing?
+      placeholder: Every morning the kids ask … / On the wall tablet we would like to see …
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How could it look?
+      description: Optional. A sketch, a screenshot or a few words.
+  - type: input
+    id: entities
+    attributes:
+      label: Integrations involved
+      description: Optional. Which calendars, to-do lists or other integrations would it use?
+      placeholder: Google Calendar, Bring!, Local To-do …
