@@ -428,7 +428,7 @@ describe("look: style, palette and colours", () => {
 
   it("offers every card, person and calendar option somewhere in the visual editor", async () => {
     // the sources as text (Vite's ?raw), to compare the option lists with the editor
-    const src = (await import("./ha-family-board-card.ts?raw")).default;
+    const src = (await import("./card-config.ts?raw")).default;
     const ed = (await import("./editor.ts?raw")).default;
     const block = (start: string) => {
       const i = src.indexOf(start);
@@ -436,7 +436,10 @@ describe("look: style, palette and colours", () => {
     };
     const keys = (text: string) => [...text.matchAll(/^\s{2,6}([a-z_]+)\??:/gm)].map((m) => m[1]);
     const card = keys(block("export interface FamilyBoardConfig"));
-    const person = keys(block("interface PersonConfig"));
+    const person = keys(block("export interface PersonConfig"));
+    // the test must have found the option lists, or it would pass without checking anything
+    expect(card.length).toBeGreaterThan(50);
+    expect(person.length).toBeGreaterThan(10);
     const missing = [...card, ...person].filter((k) => !new RegExp(`["\\.]${k}["\\s:,)]`).test(ed));
     // persons and calendars have their own editors; everything else must be reachable without YAML
     expect(missing.filter((k) => !["persons", "type"].includes(k))).toEqual([]);

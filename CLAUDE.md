@@ -36,7 +36,15 @@ be mentioned as a hint. `src/shared/person-palette.ts` is mirrored in both repos
 
 ## Code map
 - `src/ha-family-board-card.ts` – the card (views: now, day, timeline, week,
-  month, agenda; dialog; drag & drop; styles).
+  month, agenda, tasks; dialog; drag & drop). Its config types, constants and
+  small pure helpers live in `src/card-config.ts` (the editor imports from
+  there), its CSS in `src/card-styles.ts`. The card module still re-exports
+  what it exported before.
+- `tools/build/minify-css.mjs` – build step that strips indentation and
+  comments from the css`` templates of `card-styles.ts` and `editor.ts`
+  (quoted strings untouched; tested in `src/minify-css.test.ts`). HACS and the
+  Marketplace download exactly one file from a release, so the bundle must
+  stay a single file – the editor cannot be split off.
 - `src/companion.ts` – pure helpers for the companion app (notify calls,
   wall messages, presence spans, ETA). `blueprints/automation/` – the
   automation template that writes phone answers into `message_entity`

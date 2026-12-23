@@ -1,8 +1,8 @@
 import { LitElement, html, css, nothing } from "lit";
 import { property, state } from "lit/decorators.js";
 import type { HomeAssistant, LovelaceCardEditor } from "custom-card-helpers";
-import { autoDetectPersons, PALETTES, paletteOf, STYLES } from "./ha-family-board-card";
-import type { FamilyBoardConfig } from "./ha-family-board-card";
+import { autoDetectPersons, PALETTES, paletteOf, STYLES } from "./card-config";
+import type { FamilyBoardConfig } from "./card-config";
 import { langOf, localize } from "./localize";
 import { et } from "./editor-i18n";
 
